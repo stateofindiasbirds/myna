@@ -26,7 +26,6 @@ import {
 } from "./generateReportTableData";
 // import { data } from "autoprefixer";
 import { generateFirstPage } from "./generateFirstPage";
-import { getReportLabels } from "../../../i18n/reportLabels";
 export const handleDownloadPdf = async (
   PrintScreen,
   otherScreen,
@@ -75,25 +74,17 @@ export const handleDownloadPdf = async (
   startDate,
   endDate,
   getSeasonalChartData,
-  labels,
-  language = "en",
 
 ) => {
   const shouldDrawTable = (data) => {
     return data.length > 0 ? true : false;
   };
-  // PDF uses vector text (scannable) + year hyperlinks via autotable.
-  // Gandhi fonts are Latin-only, so PDF copy stays English while the on-screen preview can be localized.
-  void labels;
-  void language;
-  const L = getReportLabels("en");
-  const pdfLang = "en";
   let tableStartPage = 0;
   let tableEndPage = 0;
   let backgroundColorForHeading = [];
   let headerRequiredOnPageNumber = [];
   const rowColors = ["#F3EDE8", "#C8D8DC"];
-  setPdfDownloadStatus(L.pdf?.creatingLayout || "Creating Layout..");
+  setPdfDownloadStatus("Creating Layout..");
   const pdf = new jsPDF({ format: "a4" });
   // capturing multiple images
   // Google Maps draws tiles/overlays with CSS transforms that html2canvas
@@ -272,22 +263,20 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     console.warn("footer capture failed:", err);
   }
   // Generating data for various tables
-  const iucnData = generateIUCNData(getDataForIucnRedListTable, pdfLang);
+  const iucnData = generateIUCNData(getDataForIucnRedListTable);
 
-  const soibData = generateSOIBData(getSoibConcernStatus, pdfLang);
+  const soibData = generateSOIBData(getSoibConcernStatus);
   // const soibConcernData = genrateSoibConcernStatus(getSoibConcernStatus);
-  const endemicData = generateEndemicData(getDataForEndemicSpeciesTable, pdfLang);
+  const endemicData = generateEndemicData(getDataForEndemicSpeciesTable);
   const waterBirdCongregationsData = generateWaterBirdCongregationData(
-    getDataForWaterbirdCongregation,
-    pdfLang
+    getDataForWaterbirdCongregation
   );
   const completeListOfSpeciesData = generateCompleteListOfSpeciesData(
-    completeListOfSpecies,
-    pdfLang
+    completeListOfSpecies
   );
 
   const hotspotList = generateHotspotData(getHotspotAreas);
-  const observationsList = generateObservationList(effortDetails, L);
+  const observationsList = generateObservationList(effortDetails);
   //writing first page with basic details to pdf in image format
   const pdfWidth = pdf.internal.pageSize.getWidth();
   generateFirstPage(
@@ -315,7 +304,6 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     VU_Count,
     EN_Count,
     CR_Count,
-    L
   );
   //working on next page which has IUCN RED... table
   const footerImg = canvasToDataUrl(canvas6);
@@ -339,7 +327,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       font: "GandhiFont",
       fontStyle: "bold",
       },
-      head: [[L.tables.soibHighPriority]],
+      head: [["SOIB HIGH CONSERVATION PRIORITY SPECIES"]],
       margin: { top: 30 },
       body: [],
       startY: 40,
@@ -360,7 +348,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.species,  L.tables.frequencyOfReporting, L.tables.yearOfLatestReport]],
+      head: [["Species",  "Frequency of Reporting", "Year of Latest Report"]],
       styles: {
         cellPadding: 4, // Set padding for all cells
         font: "GandhiSans-Regular",
@@ -404,8 +392,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      [L.tables.soibHighPriority],
-      [L.tables.species, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport],
+      ["SOIB HIGH CONSERVATION PRIORITY SPECIES"],
+      ["Species", "Frequency of Reporting", "Year of Latest Report"],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -420,7 +408,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.iucnRedlistSpecies]],
+      head: [["IUCN RED LIST SPECIES"]],
       body: [],
       startY: addPageIfLessSpaceLeft(
         pdf.previousAutoTable.finalY,
@@ -440,7 +428,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.species, L.tables.iucnStatus, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport]],
+      head: [["Species", "IUCN Status", "Frequency of Reporting", "Year of Latest Report"]],
       styles: {
         cellPadding: 4, // Set padding for all cells
         font: "GandhiSans-Regular",
@@ -488,8 +476,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      [L.tables.iucnRedlistSpecies],
-      [L.tables.species, L.tables.iucnStatus, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport],
+      ["IUCN RED LIST SPECIES"],
+      ["Species", "IUCN Status", "Frequency of Reporting", "Year of Latest Report"],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -504,7 +492,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.endemicSpecies]],
+      head: [["ENDEMIC SPECIES"]],
       body: [],
       font: "GandhiSans-Regular",
       fontStyle: "normal",
@@ -523,7 +511,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.species, L.tables.endemicRegion, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport]],
+      head: [["Species", "Endemic Region", "Frequency of Reporting", "Year of Latest Report"]],
       styles: {
         cellPadding: 4, // Set padding for all cells
         font: "GandhiSans-Regular",
@@ -569,8 +557,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      [L.tables.endemicSpecies],
-      [L.tables.species, L.tables.endemicRegion, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport],
+      ["ENDEMIC SPECIES"],
+      ["Species", "Endemic Region", "Frequency of Reporting", "Year of Latest Report"],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -585,7 +573,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.waterbirdCongregations]],
+      head: [["WATERBIRD CONGREGATIONS"]],
       body: [],
       font: "GandhiSans-Regular",
       fontStyle: "normal",
@@ -603,7 +591,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.tables.species, L.tables.highestCount, L.tables.onePercentBiogeographic, L.tables.yearOfReport]],
+      head: [["Species", "Highest Count", "1% of Biogeographic Population","Year of Report"]],
       body: waterBirdCongregationsData,
       rowPageBreak: "avoid",
       startY: removeSpace(pdf.previousAutoTable.finalY),
@@ -648,8 +636,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      [L.tables.waterbirdCongregations],
-      [L.tables.species, L.tables.highestCount, L.tables.onePercentBiogeographic],
+      ["WATERBIRD CONGREGATIONS"],
+      ["Species", "Highest Count", "1% of Biogeographic Population"],
       headerRequiredOnPageNumber
     );
   }
@@ -738,7 +726,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         fontStyle: "bold",
         fontSize: 8,
       },
-      head: [[L.tables.topHotspots, L.tables.noOfSpecies]],
+      head: [["Top Hotspots", "No of Species"]],
       styles: {
         cellPadding: 2,
         font: "GandhiSans-Regular",
@@ -843,7 +831,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.completeListOfSpecies]],
+      head: [["COMPLETE LIST OF SPECIES"]],
       body: [],
       font: "GandhiSans-Regular",
       margin: { top: 0},
@@ -860,7 +848,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
           font: "GandhiFont",
           fontStyle: "bold",
         },
-        head: [[L.tables.species, L.tables.soibPriority, L.tables.iucn, L.tables.endemicRegion, L.tables.wlpa]],
+        head: [["Species", "SoIB Priority", "IUCN", "Endemic Region", "WLPA"]],
         styles: {
           cellPadding: 3, // Set padding for all cells
           font: "GandhiSans-Regular",
@@ -905,8 +893,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      [L.completeListOfSpecies],
-      [L.tables.species, L.tables.soibPriority, L.tables.iucn, L.tables.endemicRegion, L.tables.wlpa],
+      ["COMPLETE LIST OF SPECIES"],
+      ["Species", "SoIB Priority", "IUCN", "Endemic Region", "WLPA"],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -922,7 +910,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [[L.contributions.heading]],
+      head: [["DATA CONTRIBUTIONS"]],
       body: [],
       font: "GandhiSans-Regular",
       fontStyle: "normal",
@@ -980,8 +968,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      [L.contributions.heading],
-      [L.tables.species, L.tables.soibPriority, L.tables.iucn, L.tables.endemicRegion, L.tables.wlpa],
+      ["DATA CONTRIBUTIONS"],
+      ["Species", "SoIB Priority", "IUCN", "Endemic Region", "WLPA"],
       headerRequiredOnPageNumber
     );
   }
@@ -1054,7 +1042,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
   }
   headerRequiredOnPageNumber.map((item) => {
     pdf.setPage(item.page);
-    item.header !== L.contributions.heading
+    item.header !== "DATA CONTRIBUTIONS"
       ? pdf.autoTable({
         headStyles: {
           fillColor: [154, 114, 105],

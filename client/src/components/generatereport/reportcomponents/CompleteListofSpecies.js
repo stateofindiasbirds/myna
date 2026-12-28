@@ -7,10 +7,6 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
-import { useTranslation } from "react-i18next";
-import { displayBirdName } from "../../../i18n/reportLabels";
-import { normalizeLanguage } from "../../../i18n";
-import { localizeCategoryLabel } from "../../../i18n/categoryLabels";
 
 
 const StyledTableCell = styled(TableCell)(({ theme }) => ({
@@ -71,8 +67,6 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
 }));
 
 const CompleteListOfSpecies = ({ completeListOfSpecies }) => {
-  const { t, i18n } = useTranslation();
-  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   return (
     completeListOfSpecies.length > 0 &&
     <>
@@ -80,7 +74,7 @@ const CompleteListOfSpecies = ({ completeListOfSpecies }) => {
         style={{ backgroundColor: "#9A7269", color: "#fff" }}
         className="text-center sm:text-xl md:text-3xl lg:text-3xl gandhi-family  p-4 "
       >
-        {t("report.completeListOfSpecies")}
+        COMPLETE LIST OF SPECIES
       </div>
       <TableContainer component={Paper}>
         <Table  
@@ -95,19 +89,19 @@ const CompleteListOfSpecies = ({ completeListOfSpecies }) => {
           <TableHead>
             <TableRow>
               <StyledTableCell>
-                <b className="gandhi-family-bold">{t("tables.species")}</b>
+                <b className="gandhi-family-bold">Species</b>
               </StyledTableCell>
               <StyledTableCell>
-                <b className="gandhi-family-bold">{t("tables.soibPriority")}</b>
+                <b className="gandhi-family-bold">SoIB Priority</b>
               </StyledTableCell>
               <StyledTableCell>
-                <b className="gandhi-family-bold">{t("tables.iucn")}</b>
+                <b className="gandhi-family-bold">IUCN</b>
               </StyledTableCell>
               <StyledTableCell>
-                <b className="gandhi-family-bold">{t("tables.endemicRegion")}</b>
+                <b className="gandhi-family-bold">Endemic Region</b>
               </StyledTableCell>
               <StyledTableCell>
-                <b className="gandhi-family-bold">{t("tables.wlpa")}</b>
+                <b className="gandhi-family-bold">WLPA</b>
               </StyledTableCell>
             </TableRow>
           </TableHead>
@@ -115,12 +109,12 @@ const CompleteListOfSpecies = ({ completeListOfSpecies }) => {
             {completeListOfSpecies.map((data, i) => (
               <StyledTableRow key={i}>
                 <StyledTableCell component="th" scope="row">
-                  <span className="gandhi-family">{displayBirdName(data.indiaChecklistScientificName, data.indiaChecklistCommonName, activeLang)}</span>
+                  <span className="gandhi-family">{data.indiaChecklistCommonName}</span>
                   <br />
                   <i>{data.indiaChecklistScientificName}</i>
                 </StyledTableCell>
-                <StyledTableCell><span className="gandhi-family">{localizeCategoryLabel(data.soibConcernStatus, t)}</span></StyledTableCell>
-                <StyledTableCell> <span className="gandhi-family">{localizeCategoryLabel(data.iucnCategory, t)}</span> </StyledTableCell>
+                <StyledTableCell><span className="gandhi-family">{data.soibConcernStatus}</span></StyledTableCell>
+                <StyledTableCell> <span className="gandhi-family">{data.iucnCategory}</span> </StyledTableCell>
                 <StyledTableCell> <span className="gandhi-family">{data?.endemicRegion}</span> </StyledTableCell>
                 <StyledTableCell> <span className="gandhi-family">{data.wpaSchedule}</span> </StyledTableCell>
               </StyledTableRow>
