@@ -8,7 +8,6 @@ import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
 import { Tooltip } from "@mui/material";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
-import { useTranslation } from "react-i18next";
 
 const StyledTableCell = styled(TableCell)(({ theme }) => ({
   [`&.${tableCellClasses.head}`]: {
@@ -64,7 +63,6 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
 }));
 
 const TableForEffortVariables = ({ effortDetails, heading }) => {
-  const { t } = useTranslation();
   return (
     <>
       <div
@@ -72,9 +70,11 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
         className="text-center text-3xl font-sans p-4 "
       >
         <span className="d-flex justify-center">
-          <span className="gandhi-family sm:text-xl md:text-3xl lg:text-3xl">{heading || t("contributions.heading")}</span>
+          <span className="gandhi-family sm:text-xl md:text-3xl lg:text-3xl">{heading}</span>
           <Tooltip
-            title={t("contributions.tooltip")}
+            title={
+              "Except for unique lists and number of birding hours where shared lists are excluded, all other values are based on the complete set of observation data."
+            }
             placement="top"
             arrow
             enterTouchDelay={0} // show immediately on tap
@@ -100,7 +100,7 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
             {effortDetails?.numberOfObservations ? (
               <StyledTableRow>
                 <StyledTableCell component="th" scope="row">
-                  <p className="gandhi-family">{t("contributions.observations")}</p>
+                  <p className="gandhi-family">Number of Observations</p>
                 </StyledTableCell>
                 <StyledTableCell>
                   <span className="gandhi-family"> {effortDetails.numberOfObservations}</span>
@@ -112,7 +112,7 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
             {effortDetails?.numberOfList ? (
               <StyledTableRow>
                 <StyledTableCell component="th" scope="row">
-                  <p className="gandhi-family">{t("contributions.lists")}</p>
+                  <p className="gandhi-family">Number of Lists</p>
                 </StyledTableCell>
                 <StyledTableCell><span className="gandhi-family">{effortDetails.numberOfList}</span></StyledTableCell>
               </StyledTableRow>
@@ -122,7 +122,7 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
             {effortDetails?.numberOfUniqueLists ? (
               <StyledTableRow>
                 <StyledTableCell component="th" scope="row">
-                  <p className="gandhi-family">{t("contributions.uniqueLists")}</p>
+                  <p className="gandhi-family">Number of Unique Lists</p>
                 </StyledTableCell>
                 <StyledTableCell>
                   <span className="gandhi-family"> {effortDetails.numberOfUniqueLists}</span>
@@ -134,7 +134,7 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
             {effortDetails?.totalNumberOfHours ? (
               <StyledTableRow>
                 <StyledTableCell component="th" scope="row">
-                  <p className="gandhi-family">{t("contributions.hours")}</p>
+                  <p className="gandhi-family">Number of Hours of Birding</p>
                 </StyledTableCell>
                 <StyledTableCell>
                   <span className="gandhi-family">  {effortDetails.totalNumberOfHours}</span>
@@ -147,7 +147,7 @@ const TableForEffortVariables = ({ effortDetails, heading }) => {
             {effortDetails?.totalNumberOfObservers ? (
               <StyledTableRow>
                 <StyledTableCell component="th" scope="row">
-                  <p className="gandhi-family">{t("contributions.observers")}</p>
+                  <p className="gandhi-family">Number of Observers</p>
                 </StyledTableCell>
                 <StyledTableCell>
                 <span className="gandhi-family"> {effortDetails.totalNumberOfObservers}</span>

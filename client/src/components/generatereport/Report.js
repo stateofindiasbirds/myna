@@ -37,23 +37,10 @@ import Chart from "./BarChart";
 import * as turf from '@turf/turf';
 import BaseLayerToggle from "./BaseLayerToggle";
 import MapScaleBar from "./MapScaleBar";
-import { useTranslation } from "react-i18next";
-import {
-  getReportLabels,
-  displayState,
-  displayDistrict,
-  displayLocality,
-} from "../../i18n/reportLabels";
-import LanguageSwitcher from "../LanguageSwitcher";
-import { normalizeLanguage } from "../../i18n";
-import { restrictGoogleMapToIndia } from "../../config/indiaBounds";
 
 
 // import { position } from "html2canvas/dist/types/css/property-descriptors/position";
 function Report(props) {
-  const { t, i18n } = useTranslation();
-  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
-  const labels = getReportLabels(activeLang);
   const {
     boundary,
     setBoundary,
@@ -91,16 +78,9 @@ function Report(props) {
     setBufferArea
   } = props;
 
-  const localizedReportTitle = selectedLocality
-    ? displayLocality(selectedLocality, activeLang)
-    : selectedCounty
-      ? displayDistrict(selectedCounty, activeLang)
-      : selectedState
-        ? displayState(selectedState, activeLang)
-        : reportName;
-
-  const showDistrictBoundary = !selectedLocality;
-
+  // Selection map still hides the district outline for locality picks; the
+  // report map always draws the geography boundary when GeoJSON is present.
+  const showDistrictBoundary = Boolean(boundary?.features?.[0]?.geometry);
 
   const isTablet = useMediaQuery({ minWidth: 106, maxWidth: 624 });
   const monthNames = [
@@ -634,7 +614,6 @@ function Report(props) {
 
   const onReportMapReady = (mapProps, map) => {
     reportMapInstanceRef.current = map;
-    restrictGoogleMapToIndia(map);
     setReportMapInstance(map);
     applyMapBaseLayer(map);
     const drewBoundary = drawGeographyBoundaryOnMap(map);
@@ -761,19 +740,7 @@ function Report(props) {
           getSoibConcernStatus,
           startDate,
           endDate,
-          getSeasonalChartData,
-          getReportLabels(normalizeLanguage(i18n.resolvedLanguage || i18n.language)),
-          normalizeLanguage(i18n.resolvedLanguage || i18n.language),
-          (() => {
-            const lang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
-            return selectedLocality
-              ? displayLocality(selectedLocality, lang)
-              : selectedCounty
-                ? displayDistrict(selectedCounty, lang)
-                : selectedState
-                  ? displayState(selectedState, lang)
-                  : reportName;
-          })()
+          getSeasonalChartData
         );
       }, 3000);
     }
@@ -1146,42 +1113,6 @@ function Report(props) {
     }
   }, [props.bufferData]);
 
-  // A locality has no boundary polygon, so give the heatmap a rectangle covering the 5 km
-  // grid cells that contain its checklists (same grid step as HeatMap.js).
-  const localityHeatPaths = useMemo(() => {
-    if (!selectedLocality) return null;
-    const STEP = 0.045;
-    const snap = (v) => parseFloat((Math.floor(v / STEP + 1e-9) * STEP).toFixed(3));
-    let lats = [];
-    let lngs = [];
-    (completeListOfSpeciesGi || []).forEach((e) => {
-      const la = Number(e.latitude);
-      const lo = Number(e.longitude);
-      if (Number.isFinite(la) && Number.isFinite(lo)) {
-        lats.push(la);
-        lngs.push(lo);
-      }
-    });
-    if (!lats.length && localityPin) {
-      lats = [Number(localityPin.lat)];
-      lngs = [Number(localityPin.lng)];
-    }
-    if (!lats.length || lats.some((v) => !Number.isFinite(v))) return null;
-    // tiny margin so the cell corners fall strictly inside (point-in-polygon is unreliable on edges)
-    const EPS = 0.0005;
-    const minLat = snap(Math.min(...lats)) - EPS;
-    const minLng = snap(Math.min(...lngs)) - EPS;
-    const maxLat = snap(Math.max(...lats)) + STEP + EPS;
-    const maxLng = snap(Math.max(...lngs)) + STEP + EPS;
-    return [
-      { lat: minLat, lng: minLng },
-      { lat: maxLat, lng: minLng },
-      { lat: maxLat, lng: maxLng },
-      { lat: minLat, lng: maxLng },
-      { lat: minLat, lng: minLng },
-    ];
-  }, [selectedLocality, completeListOfSpeciesGi, localityPin]);
-
   const isLine = useMemo(() => {
     // Check newPolygon shape type OR GeoJSON type
     const type = props?.newPolygon?.shape || dataForMap?.features?.[0]?.geometry?.type || dataForMap?.geometry?.type;
@@ -1236,19 +1167,17 @@ function Report(props) {
                 <Grid item xs={8} className="flex xsm:justify-end sm:justify-end  lg:justify-center md:justify-center xlg:justify-center ">
                   <div className={` my-auto`}>
                     <div className="main-heading text-[1.1rem] md:text-2xl lg:text-2xl xlg:text-2xl xsm:text-right sm:text-right sm:pr-[18px] xsm:pr-[18px] break-words max-w-full">
-                      {(localizedReportTitle || reportName)
-                        ? `${t("report.birdsOf")} ${localizedReportTitle || reportName}`
-                        : ""}
+                      {reportName ? "Birds Of " + reportName : ""}
                     </div>
                     {selectedState !== "" && (
                       <div className="flex flex-col xsm:flex-col sm:flex-col md:flex-row lg:flex-row xl:flex-row justify-between sm:pr-[18px] xsm:pr-[18px] ">
                         <center className=" text-[1.1rem] md:text-2xl lg:text-2xl xlg:text-2xl font-sans text-white font-bold xsm:text-right sm:text-right">
-                          {selectedState !== "" &&
-                            `${t("report.stateLabel")}: ${displayState(selectedState, activeLang)}`}
+                          {/* State: Himachal Pradesh */}
+                          {selectedState !== "" && `State: ${selectedState}`}
                         </center>
                         <center className=" md:ml-20  text-[1.1rem] md:text-2xl lg:text-2xl xlg:text-2xl font-sans text-white font-bold text-right  xsm:text-right sm:text-right">
                           {selectedCounty !== "" &&
-                            `${t("report.districtLabel")}: ${displayDistrict(selectedCounty, activeLang)}`}
+                            `District: ${selectedCounty}`}
                         </center>
                       </div>
                     )}
@@ -1268,16 +1197,13 @@ function Report(props) {
                             <div className="flex justify-end mt-1 ">
                               <center className="text-[.9rem] md:text-2xl lg:text-2xl xlg:text-2xl  gandhi-family text-gray-100 pr-[18px]">
                                 {startDate !== "" &&
-                                  `${t("report.dates")} : ${dayjs(startDate).format("DD/MM/YYYY") + " "}–${" " + dayjs(endDate).format("DD/MM/YYYY")
+                                  `Dates : ${dayjs(startDate).format("DD/MM/YYYY") + " "}–${" " + dayjs(endDate).format("DD/MM/YYYY")
                                   }`}
                               </center>
                             </div>
                           )}
                         </div>
                       }
-                      <div className={`me-4 ${changeLayoutForReport ? "invisible" : ""}`} style={{ minWidth: 130 }}>
-                        <LanguageSwitcher size="small" fullWidth compact />
-                      </div>
                       <div className="me-4">
                         <Tooltip
                           title="Download"
@@ -1343,7 +1269,7 @@ function Report(props) {
                   <div className="flex justify-end mt-1 ">
                     <center className="text-[1.1rem] md:text-2xl lg:text-2xl xlg:text-2xl  gandhi-family text-gray-100 pr-[18px]">
                       {startDate !== "" &&
-                        `${t("report.dates")} : ${dayjs(startDate).format("DD/MM/YYYY") + " "}–${" " + dayjs(endDate).format("DD/MM/YYYY")
+                        `Dates : ${dayjs(startDate).format("DD/MM/YYYY") + " "}–${" " + dayjs(endDate).format("DD/MM/YYYY")
                         }`}
                     </center>
                   </div>
@@ -1361,61 +1287,61 @@ function Report(props) {
             >
               <div className="p-1 lg:px-8 mt-12 text-xs lg:text-base ">
                 <div className=" text-center xsm:text-2xl sm:text-base md:text-4xl lg:text-4xl gandhi-family-bold lg:mb-14 lg:mt-4 md:mb-14 md:mt-4 mb-2 mt-1">
-                  {t("report.speciesDetails")}
+                  SPECIES DETAILS
                 </div>
                 {getCountByScientificName?.total < 1 && (
                   <div className="text-center text-2xl font-sans font-bold my-4 text-red-500">
-                    {t("report.noDataFound")}
+                    (NO DATA FOUND FOR SELECTED AREA)
                   </div>
                 )}
                 <div className="grid grid-cols-1 my-3 md:grid-cols-2 lg:grid-cols-3 px-16">
                   <WideCardForReport
                     url={{ label: null, url: null }}
-                    description={t("highlights.totalDesc")}
+                    description="Total number of species reported from this region"
                     dataValue={getCountByScientificName?.total}
                     icon={Group86}
-                    heading={t("highlights.total")}
+                    heading={"Total"}
                   />
                   <WideCardForReport
                     url={{ label: null, url: null }}
-                    description={t("highlights.migratoryDesc")}
+                    description="Total number of migratory bird species reported from  this region"
                     dataValue={getCountByScientificName?.migrate}
                     icon={Layer_1}
-                    heading={t("highlights.migratory")}
+                    heading={"Migratory "}
                   />
                   <WideCardForReport
                     url={{ label: "IUCN", url: "https://www.iucn.org/" }}
-                    description={t("highlights.threatenedDesc")}
+                    description="Number of bird species that are listed as globally threatened as per"
                     dataValue={getCountByScientificName?.iucnRedList}
                     icon={Group_26}
-                    heading={t("highlights.threatened")}
+                    heading={"Threatened"}
                   />
                   <WideCardForReport
                     url={{
                       label: "State of India's Birds",
                       url: "https://www.stateofindiasbirds.in",
                     }}
-                    description={t("highlights.highPriorityDesc")}
+                    description="Number of bird species that are listed as High Conservation Priority in"
                     dataValue={getCountByScientificName?.soibHighPriority}
                     icon={whiteLogo}
-                    heading={t("highlights.highPriority")}
+                    heading={"High Priority"}
                   />
                   <WideCardForReport
                     url={{
                       label: "Wild Life (Protection) Amendment Act (WLPA)",
                       url: "https://prsindia.org/files/bills_acts/acts_parliament/2022/The%20Wild%20Life%20(Protection)%20Amendment%20Act,%202022.pdf",
                     }}
-                    description={t("highlights.scheduleIDesc")}
+                    description="Number of bird species that are listed in Schedule 1 of the"
                     dataValue={getCountByScientificName?.scheduleI}
                     icon={Layer_2}
-                    heading={t("highlights.scheduleI")}
+                    heading={"Schedule I"}
                   />
                   <WideCardForReport
                     url={{ label: null, url: null }}
-                    description={t("highlights.endemicDesc")}
+                    description="Number of bird species that are endemic to India"
                     dataValue={getCountByScientificName?.indiaEndemic}
                     icon={India}
-                    heading={t("highlights.endemic")}
+                    heading={"Endemic"}
                   />
                 </div>
                 <div className=" lg:grid md:grid md:grid-cols-2 lg:grid-cols-3 sm:mt-0 sm:px-0 md:mt-20 md:px-24 lg:mt-20 lg:px-24 flex flex-col gap-4">
@@ -1424,34 +1350,31 @@ function Report(props) {
                     tableData={
                       getCountByScientificName?.soibConservationConcernSpecies
                     }
-                    title={t("highlights.soibConservation")}
-                    title2={t("highlights.species")}
-                    tableKey="soib"
+                    title={"SoIB Conservation Priority Species"}
+                    title2={"Species"}
                   />
                   <Table2X2
                     changeLayoutForReport={changeLayoutForReport}
                     tableData={getCountByScientificName?.citesAppendixSpecies}
-                    title={t("highlights.citesAppendix")}
-                    title2={t("highlights.species")}
-                    tableKey="cites"
+                    title={"CITES Appendix Species"}
+                    title2={"Species"}
                   />
                   <Table2X2
                     changeLayoutForReport={changeLayoutForReport}
                     tableData={getCountByScientificName?.cmsAppendixSpecies}
-                    title={t("highlights.cmsAppendix")}
-                    title2={t("highlights.species")}
-                    tableKey="cms"
+                    title={"CMS Appendix Species"}
+                    title2={"Species"}
                   />
                 </div>
                 <div className="text-center xsm:text-2xl sm:text-2xl md:text-4xl lg:text-4xl xlg:text-6xl gandhi-family-bold my-20">
-                  {t("report.iucnRedList")}
+                  IUCN RED LIST
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 lg:my-8 md:my-8 lg:px-24 md:px-24 px-0 my-0">
                   <CustomStyleCards
                     changeLayoutForReport={changeLayoutForReport}
                     color={"#cc3333"}
                     avatar={CR_Logo}
-                    heading={t("iucn.criticallyEndangered")}
+                    heading={"Critically Endangered"}
                     value={
                       getCountByScientificName?.iucnRedListCategoriesCount
                         ? getCountByScientificName?.iucnRedListCategoriesCount[
@@ -1464,7 +1387,7 @@ function Report(props) {
                     changeLayoutForReport={changeLayoutForReport}
                     color={"#cc6633"}
                     avatar={EN_Logo}
-                    heading={t("iucn.endangered")}
+                    heading={"Endangered"}
                     value={
                       getCountByScientificName?.iucnRedListCategoriesCount
                         ? getCountByScientificName?.iucnRedListCategoriesCount[
@@ -1477,7 +1400,7 @@ function Report(props) {
                     changeLayoutForReport={changeLayoutForReport}
                     color={"#CC9900"}
                     avatar={VU_Logo}
-                    heading={t("iucn.vulnerable")}
+                    heading={"Vulnerable"}
                     value={
                       getCountByScientificName?.iucnRedListCategoriesCount
                         ? getCountByScientificName?.iucnRedListCategoriesCount[
@@ -1490,7 +1413,7 @@ function Report(props) {
                     changeLayoutForReport={changeLayoutForReport}
                     color={"#006666"}
                     avatar={NT_Logo}
-                    heading={t("iucn.nearThreatened")}
+                    heading={"Near Threatened"}
                     value={
                       getCountByScientificName?.iucnRedListCategoriesCount
                         ? getCountByScientificName?.iucnRedListCategoriesCount[
@@ -1508,57 +1431,47 @@ function Report(props) {
                 <div className="">
                   <Card className="md:mx-5 lg:mx-40 mb-4">
                     <Table3XN
-                      changeLayoutForReport={changeLayoutForReport}
-                      heading={t("tables.soibHighPriority")}
+                      heading="SOIB HIGH CONSERVATION PRIORITY SPECIES"
                       tableData={getSoibConcernStatus}
-                      title1={t("tables.species")}
-                      title3={t("tables.frequencyOfReporting")}
-                      title4={t("tables.yearOfLatestReport")}
-                      tooltipFrequency={t("tables.frequencyTooltip")}
-                      tooltipYear={t("tables.yearLatestTooltip")}
+                      title1={"Species"}
+                      // title2={"IUCN Status"}
+                      title3={"Frequency of Reporting"}
+                      title4={"Year of Latest Report"}
                       includesScientificName={false}
                     />
                   </Card>
                   <Card className="md:mx-5 lg:mx-40 mb-4">
                     <Table3XN
-                      changeLayoutForReport={changeLayoutForReport}
-                      heading={t("tables.iucnRedlistSpecies")}
+                      heading="IUCN REDLIST SPECIES"
                       tableData={getDataForIucnRedListTable}
-                      title1={t("tables.species")}
-                      title2={t("tables.iucnStatus")}
-                      title3={t("tables.frequencyOfReporting")}
-                      title4={t("tables.yearOfLatestReport")}
-                      tooltipFrequency={t("tables.frequencyTooltip")}
-                      tooltipYear={t("tables.yearLatestTooltip")}
+                      title1={"Species"}
+                      title2={"IUCN Status"}
+                      // title3={"SoIB Status"}
+                      title3={"Frequency of Reporting"}
+                      title4={"Year of Latest Report"}
                       includesScientificName={false}
                     />
                   </Card>
 
                   <Card className="md:mx-5 lg:mx-40 mb-4">
                     <Table3XN
-                      changeLayoutForReport={changeLayoutForReport}
-                      heading={t("tables.endemicSpecies")}
+                      heading="ENDEMIC SPECIES"
                       tableData={getDataForEndemicSpeciesTable}
-                      title1={t("tables.species")}
-                      title2={t("tables.endemicRegion")}
-                      title3={t("tables.frequencyOfReporting")}
-                      title4={t("tables.yearOfLatestReport")}
-                      tooltipFrequency={t("tables.frequencyTooltip")}
-                      tooltipYear={t("tables.yearLatestTooltip")}
+                      title1={"Species"}
+                      title2={"Endemic Region"}
+                      title3={"Frequency of Reporting"}
+                      title4={"Year of Latest Report"}
                       includesScientificName={false}
                     />
                   </Card>
                   <Card className="md:mx-5 lg:mx-40 mb-4">
                     <Table3XN
-                      changeLayoutForReport={changeLayoutForReport}
-                      heading={t("tables.waterbirdCongregations")}
+                      heading="WATERBIRD CONGREGATIONS"
                       tableData={getDataForWaterbirdCongregation}
-                      title1={t("tables.species")}
-                      title2={t("tables.highestCount")}
-                      title3={t("tables.onePercentBiogeographic")}
-                      title4={t("tables.yearOfReport")}
-                      tooltipBiogeographic={t("tables.biogeographicTooltip")}
-                      tooltipYear={t("tables.yearReportTooltip")}
+                      title1={"Species"}
+                      title2={"Highest Count"}
+                      title3={"1% of Biogeographic Population"}
+                      title4={"Year of Report"}
                       includesScientificName={true}
                     />
                   </Card>
@@ -1579,10 +1492,10 @@ function Report(props) {
             <div ref={seasonalChartDiv} className="p-1 lg:px-8 mt-12 text-xs lg:text-base">
               {getSeasonalChartData && getSeasonalChartData.length > 0 && (
                 <div className="text-center xsm:text-2xl sm:text-2xl md:text-4xl lg:text-4xl xlg:text-6xl gandhi-family-bold my-0 md:my-10 p-4 flex justify-center">
-                  {t("report.seasonalChart")}
+                  SEASONAL CHART
                   {!changeLayoutForReport && (
                     <Tooltip
-                      title={t("tables.seasonalTooltip")}
+                      title="Seasonal Chart includes the top ten migratory species and their frequency of reporting in each month of the year"
                       placement="top"
                       arrow
                       enterTouchDelay={0} // show immediately on tap
@@ -1654,8 +1567,8 @@ function Report(props) {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      {t("report.area")}: {parseFloat(roundToTwoDecimals(area))} km²
-                      {props.bufferArea > 0 ? `  ·  ${t("report.buffer")}: ${props.bufferArea} km` : ""}
+                      Area: {parseFloat(roundToTwoDecimals(area))} km²
+                      {props.bufferArea > 0 ? `  ·  Buffer: ${props.bufferArea} km` : ""}
                     </div>
                   )}
                   <MapScaleBar
@@ -1790,7 +1703,7 @@ function Report(props) {
               <div class='pr-0 pl-0 xsm:pr-[10px] sm:pr-[10px] xsm:pl-[10px] sm:pl-[10px]' style={{ display: polygonsCount < 1 || area <= 500 ? "block" : "block" }}>
                 <div ref={heatmapRef} className=' mt-[40rem] sm:mt-[27rem] md:mt-0 lg:mt-0 flex flex-col justify-center items-center relative'>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
-                    <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: "24px" }}>{t("report.heatmap")}</h2>
+                    <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: "24px" }}>HEATMAP</h2>
                     <Tooltip
                       title="Intensity of the colour of a grid is proportional to the number of complete checklists from that grid"
                       placement="top"
@@ -1821,7 +1734,6 @@ function Report(props) {
                     isPolygon={editedData ? true : false}
                     stateName={stateName}
                     paths={
-                      (selectedLocality && localityHeatPaths) ||
                       (showDistrictBoundary &&
                         (boundaryData || boundaryMultiPolygonPaths)) ||
                       (isEditedMultiPolygon ? null : editedData) ||
@@ -1846,7 +1758,6 @@ function Report(props) {
                     mapBaseLayer={mapBaseLayer}
                     onMapBaseLayerChange={setMapBaseLayer}
                     hideBaseLayerToggle={changeLayoutForReport}
-                    zoom={selectedLocality ? 12 : undefined}
                     onMapInstance={(map) => {
                       heatMapInstanceRef.current = map;
                     }}
@@ -1880,7 +1791,7 @@ function Report(props) {
                     </div>
                   </div>
                   <div className="text-center text-3xl  gandhi-family text-[20px]  mt-[5px]">
-                    {t("report.percentageOfCompleteLists", { total: highestNumber })}
+                    PERCENTAGE OF COMPLETE LISTS (Total={highestNumber})
                   </div>
                 </div>
               </div>
@@ -1904,7 +1815,7 @@ function Report(props) {
               <Card className="">
                 <div>
                   <TableForEffortVariables
-                    heading={t("contributions.heading")}
+                    heading={"DATA CONTRIBUTIONS"}
                     effortDetails={getEffortDetails}
                   />
                 </div>
@@ -1944,7 +1855,7 @@ function Report(props) {
           }`}
       >
         <div className="col-span-2 text-center md:text-right lg:text-right xlg:text-right lmd:me-4 gandhi-family">
-          {t("report.generatedFrom", { date: formattedDate })}
+          Generated from myna.stateofindiasbirds.in v.2.3 on {formattedDate}
         </div>
         <div
           className={`${changeLayoutForReport && "invisible"

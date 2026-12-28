@@ -4312,6 +4312,9 @@ async graph(req, res) {
 
   async completeListOfSpeciesGi(req, res) {
     const { state, county, locality } = req.query;
+    if(locality){
+      return
+    }
     const start = req.query.start || false;
     const end = req.query.end || false;
     if (start && end && state && county && locality) {

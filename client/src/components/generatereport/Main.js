@@ -28,20 +28,12 @@ import MenuIcon from "@mui/icons-material/Menu";
 import Toolbar from "@mui/material/Toolbar";
 import AppBar from "@mui/material/AppBar";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import Report from "./Report";
 import Map from "./HMap";
 import { AiOutlineFileText } from "react-icons/ai";
 import kmlFileIcon from "../../../src/assets/images/kml.png";
 import { VscJson } from "react-icons/vsc";
 import "react-toastify/dist/ReactToastify.css";
-import LanguageSwitcher from "../LanguageSwitcher";
-import {
-  displayState,
-  displayDistrict,
-  displayLocality,
-} from "../../i18n/reportLabels";
-import { normalizeLanguage } from "../../i18n";
 import {
   GET_COUNT_BY_SCIENTIFIC_NAME,
   GET_DATA_FOR_ENDEMIC_SPECIES_TABLE,
@@ -82,8 +74,6 @@ const drawerWidth = 360;
 const windowWidth = window.innerWidth;
 function Main(props) {
   const { statesList, district, defaultStartDate, dataEndDate } = useGeographyConfig();
-  const { t, i18n } = useTranslation();
-  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const {
     GET_COUNT_BY_SCIENTIFIC_NAME,
     GET_DATA_FOR_IUCN_REDLIST_TABLE,
@@ -787,25 +777,26 @@ function Main(props) {
       />
       <div className="p-2 bg-[#DAB830] flex justify-between font  ">
         <div>
-          <img className="w-3/12" src={logo} alt="MYNA" />
+          <img className="w-3/12" src={logo} />
         </div>
         <div className="font-[Geo] text-3xl my-auto">MYNA</div>
       </div>
       <form onSubmit={handleSubmit}>
         <div className="p-4">
           <Stack spacing={3}>
-          <LanguageSwitcher />
 
           <div
               className={`text-black text-[1.4rem] !font-extrabold   break-keep gandhi-family`}
             >
-             {t("nav.exploreRegion")}
+             Explore a Region
             </div>
 
           <div
               onClick={() =>
                 uploadedgeojson || newPolygon
-                  ? toast.error(t("nav.clearPolygonFirst"))
+                  ? toast.error(
+                    "Please clear polygon before using this feature"
+                  )
                   : handleGeographyClick("Geography Button")
               }
               className={`text-white text-center break-keep gandhi-family  ${uploadedgeojson || newPolygon
@@ -813,17 +804,17 @@ function Main(props) {
                 : "bg-[#9A7269] hover:bg-[#955c4f] cursor-pointer"
                 } transition ease-linear hover: w-2/3 p-2 rounded`}
             >
-              {t("nav.chooseGeography")}
+              CHOOSE GEOGRAPHY
             </div>
             {showGeographySign ? (
               <>
                 <FormControl fullWidth>
-                  <InputLabel id="demo-simple-select-label">{t("nav.state")}</InputLabel>
+                  <InputLabel id="demo-simple-select-label">State</InputLabel>
                   <Select
                     labelId="demo-simple-select-label"
                     id="demo-simple-select"
                     onChange={handleSelectState}
-                    label={t("nav.state")}
+                    label="State"
                     name="state"
                     value={selectedState}
                   >
@@ -831,7 +822,7 @@ function Main(props) {
                       ? sortAlphabetically(statesList).map((item, i) => {
                         return (
                           <MenuItem key={i} value={item}>
-                            {displayState(item, activeLang)}
+                            {item}
                           </MenuItem>
                         );
                       })
@@ -840,13 +831,13 @@ function Main(props) {
                 </FormControl>
                 <FormControl fullWidth>
                   <InputLabel id="demo-simple-select-label">
-                    {t("nav.district")}
+                    District
                   </InputLabel>
                   <Select
                     labelId="demo-simple-select-label"
                     id="demo-simple-select"
                     onChange={handleSelectCounty}
-                    label={t("nav.district")}
+                    label="district"
                     required
                     name="district"
                     disabled={selectedState ? false : true}
@@ -857,7 +848,7 @@ function Main(props) {
                         (item, i) => {
                           return (
                             <MenuItem key={i} value={item.district}>
-                              {displayDistrict(item.district, activeLang)}
+                              {item.district}
                             </MenuItem>
                           );
                         }
@@ -868,13 +859,13 @@ function Main(props) {
 
                 <FormControl fullWidth>
                   <InputLabel id="demo-simple-select-label">
-                    {t("nav.locality")}
+                    Locality
                   </InputLabel>
                   <Select
                     labelId="demo-simple-select-label"
                     id="demo-simple-select"
                     onChange={handleLocalitySelect}
-                    label={t("nav.locality")}
+                    label="Locality"
                     name="locality"
                     disabled={selectedCounty ? false : true}
                     value={selectedLocality}
@@ -883,7 +874,7 @@ function Main(props) {
                       ? sortAlphabetically(localityNames).map((item, i) => {
                         return (
                           <MenuItem key={i} value={item}>
-                            {displayLocality(item, activeLang)}
+                            {item}
                           </MenuItem>
                         );
                       })
@@ -899,7 +890,7 @@ function Main(props) {
                 : "bg-[#9A7269] hover:bg-[#955c4f] cursor-pointer"
                 } transition ease-linear hover: w-2/3 p-2 rounded`}
             >
-              {t("nav.drawPolygon")}
+              DRAW POLYGON
             </div>
               <div
                   onClick={() => {
@@ -912,7 +903,7 @@ function Main(props) {
                     }
 
                     if (newPolygon) {
-                      toast.error(t("nav.clearPolygonFirst"));
+                      toast.error("Please clear polygon before using this feature");
                     } else {
                       handleShowUploadFileComponent(!showUploadFileComponent);
                     }
@@ -922,7 +913,7 @@ function Main(props) {
                     : "bg-[#9A7269] hover:bg-[#955c4f] cursor-pointer"
                   } transition ease-linear hover: w-2/3 p-2 rounded`}
                   >
-                  {t("nav.uploadFile")}
+                  UPLOAD FILE
                 </div>
             {showUploadFileComponent && (
               <FormControl fullWidth>
@@ -932,7 +923,7 @@ function Main(props) {
                     className="cursor-pointer border-2 p-3 rounded border-green-400 flex justify-between text-xs ms-1 mt-2 text-red-600"
                   >
                     <div className="my-auto">
-                      {uploadedFileName || t("nav.removeFile")}
+                      {uploadedFileName || "REMOVE FILE"}
                     </div>
                     <div classname="my-auto">
                       <CloseOutlined size={12} />
@@ -964,7 +955,7 @@ function Main(props) {
                       >
                         <AttachFile className="cursor-pointer" />
                         <div className="text-base">
-                          {uploadedFileName || t("nav.uploadFileLabel")}
+                          {uploadedFileName || "Upload file"}
                         </div>
                       </IconButton>
                       <Menu
@@ -1014,7 +1005,7 @@ function Main(props) {
             )}
             <ToastContainer />
             <Typography variant="h6" component="h2">
-             <span className="gandhi-family-bold"> {t("nav.date")}</span>
+             <span className="gandhi-family-bold"> Date</span>
             </Typography>
             <Datepicker
               value={value}
@@ -1028,7 +1019,7 @@ function Main(props) {
             <FormControl>
               <TextField
                 id="standard-basic"
-                label={t("nav.nameOfReport")}
+                label="Name of Report"
                 variant="outlined"
                 value={reportName ? reportName : ""}
                 onChange={(e) => {
@@ -1041,7 +1032,7 @@ function Main(props) {
                 error={reportName.length > REPORT_NAME_MAX_LENGTH}
                 helperText={
                   reportName.length > REPORT_NAME_MAX_LENGTH
-                    ? t("nav.reportNameTooLong", { max: REPORT_NAME_MAX_LENGTH })
+                    ? `Report name cannot exceed ${REPORT_NAME_MAX_LENGTH} characters.`
                     : null
                 }
               />
@@ -1163,13 +1154,13 @@ function Main(props) {
               onChange={handleGeoFile}
               style={{ display: "none" }}
             />
-            <Tooltip title={t("nav.generateReportTooltip")}>
+            <Tooltip title="Click to Generate Report">
               <Button
                 type="submit"
                 style={{ backgroundColor: "#DAB830", color: "white" }}
                 variant="contained"
               >
-                <span className="gandhi-family-bold">{t("nav.generateReport")}</span>
+                <span className="gandhi-family-bold">Generate Report</span>
               </Button>
             </Tooltip>
            
@@ -1178,9 +1169,9 @@ function Main(props) {
         <div className="mt-4 p-4 text-sm text-gray-500 gandhi-family">
           <Stack spacing={1}>
             {/* <Link to="/heatmap">HeatMap</Link> */}
-            <a href="https://www.youtube.com/watch?v=bqPDnbQ9v8Y" target="_blank" rel="noreferrer" onclick="gtag('event', 'click', {'event_category': 'YouTube', 'event_label': 'MYNA User'});">{t("nav.watchVideo")}</a>
-            <Link to="/about">{t("nav.aboutMyna")}</Link>
-            <Link to="/instructions">{t("nav.howToUse")}</Link>
+            <a href="https://www.youtube.com/watch?v=bqPDnbQ9v8Y" target="_blank" onclick="gtag('event', 'click', {'event_category': 'YouTube', 'event_label': 'MYNA User'});">Watch Video</a>
+            <Link to="/about">About Myna</Link>
+            <Link to="/instructions">How to Use Myna?</Link>
           </Stack>
         </div>
       </form>

@@ -1,14 +1,6 @@
 // import { jsPDF } from "jspdf";
 // const pdf = new jsPDF({ format: "a4" });
 // import html2pdf from 'html2pdf.js';
-import { localizeBirdName } from "../../../i18n/birdNames";
-import { localizeCategoryLabel } from "../../../i18n/categoryLabels";
-import { displayLocality } from "../../../i18n/reportLabels";
-import i18n from "../../../i18n";
-
-const catLabel = (value, language = "en") =>
-  localizeCategoryLabel(value, (key) => i18n.t(key, { lng: language }));
-
 const generateCorrectPerentage=(value)=>
 {
   const percentageValue=parseInt(value.slice(0,1))
@@ -29,22 +21,15 @@ const getDate = (value)=>{
   }
 }
 
-const birdCell = (item, language = "en") =>
-  localizeBirdName(
-    item.indiaChecklistScientificName,
-    item.indiaChecklistCommonName,
-    language
-  ) +
-  "\n" +
-  item.indiaChecklistScientificName;
-
-export const generateIUCNData = (data, language = "en") => {
+export const generateIUCNData = (data) => {
   try {
     let array = [];
     data.map((item) => {
       return array.push([
-        birdCell(item, language),
-        catLabel(item.region, language),
+        item.indiaChecklistCommonName +
+          "\n" +
+          item.indiaChecklistScientificName,
+        item.region,
         generateCorrectPerentage(item.percentage),
         // i have add this below line for extra column
         // generateCorrectPerentage(item.percentage),
@@ -61,12 +46,14 @@ export const generateIUCNData = (data, language = "en") => {
 };
 
 
-export const generateSOIBData = (data, language = "en") => {
+export const generateSOIBData = (data) => {
   try {
     let array = [];
     data.map((item) => {
       return array.push([
-        birdCell(item, language),
+        item.indiaChecklistCommonName +
+          "\n" +
+          item.indiaChecklistScientificName,
         // item?.region,
         generateCorrectPerentage(item.percentage),
         // i have add this below line for extra column
@@ -83,12 +70,14 @@ export const generateSOIBData = (data, language = "en") => {
   }
 };
 
-export const generateEndemicData = (data, language = "en") => {
+export const generateEndemicData = (data) => {
   try {
     let array = [];
     data.map((item) => {
       return array.push([
-        birdCell(item, language),
+        item.indiaChecklistCommonName +
+          "\n" +
+          item.indiaChecklistScientificName,
         item.region,
         generateCorrectPerentage(item.percentage),
         // generateCorrectPerentage(item.percentage),
@@ -103,12 +92,14 @@ export const generateEndemicData = (data, language = "en") => {
     return [["Some Error Occured"]];
   }
 };
-export const generateWaterBirdCongregationData = (data, language = "en") => {
+export const generateWaterBirdCongregationData = (data) => {
   try {
     let array = [];
     data.map((item) => {
       return array.push([
-        birdCell(item, language),
+        item.indiaChecklistCommonName +
+          "\n" +
+          item.indiaChecklistScientificName,
         item.highestCongregation+" ("+item.maxObservationCount+"%)",
         item.onePercentBiographicPopulation,
         getDate(item.observationDate),
@@ -123,31 +114,30 @@ export const generateWaterBirdCongregationData = (data, language = "en") => {
   }
 };
 
-export const localizeCategory = catLabel;
-
-export const generateObservationList=(data, labels)=>{
+export const generateObservationList=(data)=>{
   try {
     let array = [];
-    const c = labels?.contributions;
-    data?.numberOfObservations&& array.push([c?.observations || "Number of Observations",data.numberOfObservations])
-    data?.numberOfList&& array.push([c?.lists || "Number of Lists",data.numberOfList])
-    data?.numberOfUniqueLists&& array.push([c?.uniqueLists || "Number of Unique Lists",data.numberOfUniqueLists])
-    data?.totalNumberOfHours&& array.push([c?.hours || "Number of Hours of Birding",data.totalNumberOfHours])
-    data?.totalNumberOfObservers&&  array.push([c?.observers || "Number of Observers",data.totalNumberOfObservers])
+    data?.numberOfObservations&& array.push(["Number of Observations",data.numberOfObservations])
+    data?.numberOfList&& array.push(["Number of Lists",data.numberOfList])
+    data?.numberOfUniqueLists&& array.push(["Number of Unique Lists",data.numberOfUniqueLists])
+    data?.totalNumberOfHours&& array.push(["Number of Hours of Birding",data.totalNumberOfHours])
+    data?.totalNumberOfObservers&&  array.push(["Number of Observers",data.totalNumberOfObservers])
     return array;
   } catch(err) {
     console.log(err)
     return [["Some Error Occured"]];
   }
 }
-export const generateCompleteListOfSpeciesData = (data, language = "en") => {
+export const generateCompleteListOfSpeciesData = (data) => {
   try {
     let array = [];
     data.map((item) => {
       return array.push([
-        birdCell(item, language),
-        catLabel(item.soibConcernStatus, language),
-        catLabel(item.iucnCategory, language),
+        item.indiaChecklistCommonName +
+          "\n" +
+          item.indiaChecklistScientificName,
+        item.soibConcernStatus,
+        item.iucnCategory,
         item.endemicRegion,
         item.wpaSchedule,
       ]);
@@ -174,14 +164,14 @@ export const addPageIfLessSpaceLeft = (previousTableYAxis, useCase) => {
   }
   return false;
 };
-export const generateHotspotData = (data, language = "en") => {
+export const generateHotspotData = (data) => {
   try {
     let array = [];
     if (data.length < 1) {
       array.push(["No Data Available"]);
     }
     data.map((item, index) => {
-      return array.push([displayLocality(item.locality, language), item.count]);
+      return array.push([item.locality, item.count]);
     });
     return array;
   } catch(err) {

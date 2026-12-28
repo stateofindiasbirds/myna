@@ -22,46 +22,34 @@ export const generateFirstPage = (
   NT_Count,
   VU_Count,
   EN_Count,
-  CR_Count,
-  labels,
-  drawText
+  CR_Count
 ) => {
-  // drawText renders Indic text as images for non-English PDFs; falls back to plain jsPDF text
-  const T = drawText || ((str, x, y, opts) => pdf.text(str, x, y, opts));
-  // note: 5th argument (image text options) is ignored by the plain jsPDF fallback
-  const H = labels?.highlights || {};
-  const I = labels?.iucn || {};
-  // Latin descriptions get a wider wrap so they stay on 2 lines, clear of the links below
-  const descWidth = { maxWidth: 44, vectorMaxWidth: 60 };
   pdf.setFontSize(20);
   pdf.setFont("GandhiFont", "bold");
-  T(labels?.speciesDetails || "SPECIES DETAILS", 105, 60, "center");
+  pdf.text("SPECIES DETAILS", 105, 60, "center");
 
   pdf.setFillColor(243, 237, 232);
   pdf.rect(30, 82, 40, 18, "F");
 
   pdf.setFontSize(10);
   pdf.setFont('GandhiSans-Regular', 'normal')
-  T(H.total || "Total", 50, 90, "center");
+  pdf.text("Total", 50, 90, "center");
 
-  T(
-    H.totalDesc || "Total number of species reported \n from this region",
+  pdf.text(
+    "Total number of species reported \n from this region",
     45,
     110,
-    "center",
-    descWidth
+    "center"
   );
   pdf.setFillColor(243, 237, 232);
   pdf.rect(30, 127, 40, 18, "F");
   pdf.setFont('GandhiSans-Regular', 'normal')
-  T(H.highPriority || "High Priority", 50, 135, "center");
-  T(
-    H.highPriorityDesc ||
-      "Number of bird species that are \n listed as High Conservation Priority in",
+  pdf.text("High Priority", 50, 135, "center");
+  pdf.text(
+    "Number of bird species that are \n listed as High Conservation Priority in",
     45,
     154,
-    "center",
-    descWidth
+    "center"
   );
   pdf.setTextColor(23, 118, 252);
   pdf.textWithLink("State of India's Birds", 30, 162, {
@@ -71,28 +59,24 @@ export const generateFirstPage = (
   pdf.setFillColor(243, 237, 232);
   pdf.rect(92, 82, 40, 18, "F");
   pdf.setFont('GandhiSans-Regular', 'normal')
-  T(H.migratory || "Migratory", 112, 90, "center");
+  pdf.text("Migratory", 112, 90, "center");
 
-  T(
-    H.migratoryDesc ||
-      "Total number of migratory bird \n species reported from this region",
+  pdf.text(
+    "Total number of migratory bird \n species reported from this region",
     107,
     110,
-    "center",
-    descWidth
+    "center"
   );
   pdf.setFillColor(243, 237, 232);
   pdf.rect(92, 127, 40, 18, "F");
   pdf.setFont('GandhiSans-Regular', 'normal')
-  T(H.scheduleI || "Schedule I", 112, 135, "center");
+  pdf.text("Schedule I", 112, 135, "center");
 
-  T(
-    H.scheduleIDesc ||
-      "Number of bird species that are \n listed in Schedule 1 of the",
+  pdf.text(
+    "Number of bird species that are \n listed in Schedule 1 of the",
     107,
     154,
-    "center",
-    descWidth
+    "center"
   );
   pdf.setTextColor(23, 118, 252);
   pdf.textWithLink("Wild Life (Protection)", 91, 162, {
@@ -105,15 +89,13 @@ export const generateFirstPage = (
   pdf.setFillColor(243, 237, 232);
   pdf.rect(155, 82, 40, 18, "F");
   pdf.setFont('GandhiSans-Regular', 'normal')
-  T(H.threatened || "Threatened", 175, 90, "center");
+  pdf.text("Threatened", 175, 90, "center");
 
-  T(
-    H.threatenedDesc ||
-      "Number of bird species that are \n listed as globally threatened as per ",
+  pdf.text(
+    "Number of bird species that are \n listed as globally threatened as per ",
     170,
     110,
-    "center",
-    descWidth
+    "center"
   );
   pdf.setTextColor(23, 118, 252);
   pdf.textWithLink("IUCN", 165, 118, { url: "https://www.iucn.org/" });
@@ -121,27 +103,26 @@ export const generateFirstPage = (
   pdf.setFillColor(243, 237, 232);
   pdf.rect(155, 127, 40, 18, "F");
   pdf.setFont('GandhiSans-Regular', 'normal')
-  T(H.endemic || "Endemic", 175, 135, "center");
+  pdf.text("Endemic", 175, 135, "center");
   pdf.setFontSize(12);
   //total count
-  T(totalCount.toString(), 50, 96, "center");
+  pdf.text(totalCount.toString(), 50, 96, "center");
   //soib count
-  T(soibHighPriorityCount.toString(), 50, 141, "center");
+  pdf.text(soibHighPriorityCount.toString(), 50, 141, "center");
   //migratory
-  T(migrateCount.toString(), 112, 96, "center");
+  pdf.text(migrateCount.toString(), 112, 96, "center");
   //schedule count
-  T(scheduleICount.toString(), 112, 141, "center");
+  pdf.text(scheduleICount.toString(), 112, 141, "center");
   //iucn count
-  T(iucnRedListCount.toString(), 175, 96, "center");
+  pdf.text(iucnRedListCount.toString(), 175, 96, "center");
   //endemic count
-  T(indiaEndemicCount.toString(), 175, 141, "center");
+  pdf.text(indiaEndemicCount.toString(), 175, 141, "center");
   pdf.setFontSize(10);
-  T(
-    H.endemicDesc || "Number of bird species that are\nendemic to India",
+  pdf.text(
+    "Number of bird species that are\nendemic to India",
     170,
     154,
-    "center",
-    descWidth
+    "center"
   );
   pdf.setFillColor(243, 237, 232);
   pdf.setFillColor(218, 184, 48);
@@ -160,45 +141,45 @@ export const generateFirstPage = (
   pdf.rect(15, 180, 55, 9, "F");
   pdf.rect(77, 180, 55, 9, "F");
   pdf.rect(140, 180, 55, 9, "F");
-  T(H.soibConservation || "SoIB Conservation Priority Species", 42.5, 185.5, "center", { maxWidth: 52 });
-  T(H.citesAppendix || "CITES Appendix Species", 104.5, 185.5, "center", { maxWidth: 52 });
-  T(H.cmsAppendix || "CMS Appendix Species", 167.5, 185.5, "center", { maxWidth: 52 });
+  pdf.text("SoIB Conservation Priority Species", 42.5, 185.5, "center");
+  pdf.text("CITES Appendix Species", 104.5, 185.5, "center");
+  pdf.text("CMS Appendix Species", 167.5, 185.5, "center");
   pdf.setFillColor(243, 237, 232);
   pdf.rect(15, 189, 55, 16, "F");
   pdf.rect(77, 189, 55, 16, "F");
   pdf.rect(140, 189, 55, 16, "F");
 
-  T(soibConservationConcernSpecies[1]?.species.toString(), 20, 194);
-  T(soibConservationConcernSpecies[0]?.species.toString(), 20, 200);
-  T(soibConservationConcernSpecies[1]?.count.toString(), 60, 194);
-  T(soibConservationConcernSpecies[0]?.count.toString(), 60, 200);
+  pdf.text(soibConservationConcernSpecies[1]?.species.toString(), 20, 194);
+  pdf.text(soibConservationConcernSpecies[0]?.species.toString(), 20, 200);
+  pdf.text(soibConservationConcernSpecies[1]?.count.toString(), 60, 194);
+  pdf.text(soibConservationConcernSpecies[0]?.count.toString(), 60, 200);
 
-  T(citesAppendixSpecies[0].species.toString(), 82, 194);
-  T(citesAppendixSpecies[1].species.toString(), 82, 200);
-  T(citesAppendixSpecies[0].count.toString(), 122, 194);
-  T(citesAppendixSpecies[1].count.toString(), 122, 200);
+  pdf.text(citesAppendixSpecies[0].species.toString(), 82, 194);
+  pdf.text(citesAppendixSpecies[1].species.toString(), 82, 200);
+  pdf.text(citesAppendixSpecies[0].count.toString(), 122, 194);
+  pdf.text(citesAppendixSpecies[1].count.toString(), 122, 200);
 
-  T(cmsAppendixSpecies[0].species.toString(), 145, 194);
-  T(cmsAppendixSpecies[1].species.toString(), 145, 200);
-  T(cmsAppendixSpecies[0].count.toString(), 185, 194);
-  T(cmsAppendixSpecies[1].count.toString(), 185, 200);
+  pdf.text(cmsAppendixSpecies[0].species.toString(), 145, 194);
+  pdf.text(cmsAppendixSpecies[1].species.toString(), 145, 200);
+  pdf.text(cmsAppendixSpecies[0].count.toString(), 185, 194);
+  pdf.text(cmsAppendixSpecies[1].count.toString(), 185, 200);
 
   pdf.setFont("GandhiFont", "bold");
   pdf.setFontSize(20);
-  T(labels?.iucnRedList || "IUCN RED LIST", 101, 228, "center");
+  pdf.text("IUCN RED LIST", 101, 228, "center");
   pdf.setFontSize(10);
   pdf.setFont('GandhiSans-Regular', 'normal')
   pdf.addImage(CR_Logo, "PNG", 32, 240, 16, 16, "CR", "fast");
   pdf.addImage(EN_Logo, "PNG", 74, 240, 16, 16, "EN", "fast");
   pdf.addImage(VU_Logo, "PNG", 116, 240, 16, 16, "VU", "fast");
   pdf.addImage(NT_Logo, "PNG", 158, 240, 16, 16, "NT", "fast");
-  T(I.criticallyEndangered || "Critically Endangered", 40, 261, "center", { maxWidth: 38 });
-  T(I.endangered || "Endangered", 82, 261, "center", { maxWidth: 38 });
-  T(I.vulnerable || "Vulnerable", 124, 261, "center", { maxWidth: 38 });
-  T(I.nearThreatened || "Near Threatened", 166, 261, "center", { maxWidth: 38 });
+  pdf.text("Critically Endangered", 40, 261, "center");
+  pdf.text("Endangered", 82, 261, "center");
+  pdf.text("Vulnerable", 124, 261, "center");
+  pdf.text("Near Threatened", 166, 261, "center");
   pdf.setFontSize(18);
-  T(CR_Count.toString(), 40, 268, "center");
-  T(EN_Count.toString(), 82, 268, "center");
-  T(VU_Count.toString(), 124, 268, "center");
-  T(NT_Count.toString(), 166, 268, "center");
+  pdf.text(CR_Count.toString(), 40, 268, "center");
+  pdf.text(EN_Count.toString(), 82, 268, "center");
+  pdf.text(VU_Count.toString(), 124, 268, "center");
+  pdf.text(NT_Count.toString(), 166, 268, "center");
 };

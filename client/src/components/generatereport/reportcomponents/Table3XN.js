@@ -9,10 +9,6 @@ import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@mui/material/Tooltip";
-import { useTranslation } from "react-i18next";
-import { displayBirdName } from "../../../i18n/reportLabels";
-import { normalizeLanguage } from "../../../i18n";
-import { localizeCategoryLabel } from "../../../i18n/categoryLabels";
 
 
 const StyledTableCell = styled(TableCell)(({ theme }) => ({
@@ -80,23 +76,8 @@ const handleClickRedirect = (value) => {
 }
 
 const Table3XN = (props) => {
-  const { i18n, t } = useTranslation();
-  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
-  const {
-    heading,
-    tableData,
-    title1,
-    title2,
-    title3,
-    title4,
-    includesScientificName,
-    tooltipFrequency,
-    tooltipBiogeographic,
-    tooltipYear,
-    changeLayoutForReport,
-  } = props;
-  const column3Tooltip = tooltipFrequency || tooltipBiogeographic;
-  const showTooltips = !changeLayoutForReport;
+  const { heading, tableData, title1, title2, title3,title4, includesScientificName } =
+    props;
   return (
     tableData?.length > 0 && (
       <div >
@@ -131,9 +112,14 @@ const Table3XN = (props) => {
                 <StyledTableCell>
                   <span className="d-flex align-middle ">
                     <b className="gandhi-family-bold text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{title3}</b>
-                    {showTooltips && column3Tooltip && (
+                    {(title3 === "Frequency of Reporting" ||
+                      title3 === "1% of Biogeographic Population") && (
                         <Tooltip
-                          title={column3Tooltip}
+                          title={
+                            title3 === "Frequency of Reporting"
+                              ? "How often a species is reported measured by the percentage of complete checklists reporting this species"
+                              : "Total population of a specific waterbird species found within a particular biogeographic region (here South Asia) is its biogeographic population."
+                          }
                           placement="top"
                           arrow
                           enterTouchDelay={0} // show immediately on tap
@@ -158,9 +144,14 @@ const Table3XN = (props) => {
                 <StyledTableCell>
                   <span className="d-flex align-middle ">
                     <b className="gandhi-family-bold text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{title4}</b>
-                    {showTooltips && tooltipYear && (
+                    {(title4 === "Year of Latest Report" ||
+                      title4 === "Year of Report") && (
                         <Tooltip
-                          title={tooltipYear}
+                          title={
+                            title4 === "Year of Latest Report"
+                              ? "Most recent year when the species was reported"
+                              : "Most recent year when the high count was reported"
+                          }
                           placement="top"
                           arrow
                           enterTouchDelay={0} // show immediately on tap
@@ -190,7 +181,7 @@ const Table3XN = (props) => {
                   ? tableData.map((item, i) => (
                     <StyledTableRow key={i}>
                       <StyledTableCell component="th" scope="row">
-                        <p className="mb-[.5rem] gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{displayBirdName(item.indiaChecklistScientificName, item.indiaChecklistCommonName, activeLang)}</p>
+                        <p className="mb-[.5rem] gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{item.indiaChecklistCommonName}</p>
                         <span className="italic gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">
                           {item.indiaChecklistScientificName}
                         </span>
@@ -222,10 +213,10 @@ const Table3XN = (props) => {
                   : tableData.map((item, i) => (
                     <StyledTableRow key={i}>
                       <StyledTableCell component="th" scope="row">
-                        <p className="mb-[.5rem] gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{displayBirdName(item.indiaChecklistScientificName, item.indiaChecklistCommonName, activeLang)}</p>
+                        <p className="mb-[.5rem] gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{item.indiaChecklistCommonName}</p>
                         <i className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm" >{item.indiaChecklistScientificName}</i>
                       </StyledTableCell>
-                      <StyledTableCell><span className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{localizeCategoryLabel(item.region, t) || item.region}</span></StyledTableCell>
+                      <StyledTableCell><span className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">{item.region}</span></StyledTableCell>
                       <StyledTableCell>
                         <span className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm">
 
