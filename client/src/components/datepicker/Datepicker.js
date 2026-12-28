@@ -7,10 +7,7 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import ClearIcon from '@mui/icons-material/Clear';
 import IconButton from '@mui/material/IconButton';
 import dayjs from 'dayjs';
-
-// Constraints
-const MIN_LIMIT = dayjs('1900-01-01');
-const MAX_LIMIT = dayjs(process.env.REACT_APP_END_DATE || '2026-03-31');
+import { useGeographyConfig } from '../../context/GeographyConfigContext';
 
 function DatePickerClear(props) {
   const { onClear, cleared, showdate, value, onChange, errorText, ...other } = props;
@@ -62,6 +59,9 @@ function DatePickerClear(props) {
 
 export default function Datepicker({ value, setValue, value2, setValue2, showdate, setShowdate }) {
   const [cleared, setCleared] = useState(false);
+  const { defaultStartDate, dataEndDate } = useGeographyConfig();
+  const MIN_LIMIT = dayjs(defaultStartDate);
+  const MAX_LIMIT = dayjs(dataEndDate);
   
   // States to hold error reasons
   const [errorFrom, setErrorFrom] = useState(null);
@@ -71,7 +71,7 @@ export default function Datepicker({ value, setValue, value2, setValue2, showdat
   const getErrorMessage = (reason) => {
     switch (reason) {
       case 'minDate':
-        return 'Date cannot be before 01/01/1900';
+        return `Date cannot be before ${MIN_LIMIT.format('DD/MM/YYYY')}`;
       case 'maxDate':
         return `Date cannot exceed ${MAX_LIMIT.format('DD/MM/YYYY')}`;
       case 'invalidDate':
