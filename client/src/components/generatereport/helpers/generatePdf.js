@@ -20,12 +20,20 @@ import {
   isHeadingRequired,
   generateCustomFirstCellWithScientificName,
   generateObservationList,
+  localizeCategory,
   createHyperlinkForYear,
   createHyperlinkForYearSoib
   // genrateSoibConcernStatus
 } from "./generateReportTableData";
 // import { data } from "autoprefixer";
 import { generateFirstPage } from "./generateFirstPage";
+import {
+  getReportLabels,
+  displayState,
+  displayDistrict,
+} from "../../../i18n/reportLabels";
+import { normalizeLanguage } from "../../../i18n";
+import { createPdfLocalizer, preloadScriptFonts, needsImageText } from "./pdfLocalization";
 export const handleDownloadPdf = async (
   PrintScreen,
   otherScreen,
@@ -74,44 +82,128 @@ export const handleDownloadPdf = async (
   startDate,
   endDate,
   getSeasonalChartData,
-
+  labels,
+  language = "en",
+  localizedReportName = ""
 ) => {
   const shouldDrawTable = (data) => {
     return data.length > 0 ? true : false;
   };
+  // English: vector text with the Gandhi fonts (unchanged).
+  // Other languages: Latin text/numbers/hyperlinks stay vector; Indic text is rendered by
+  // the browser (Noto fonts, proper shaping) and embedded as images (see pdfLocalization.js).
+  const pdfLang = normalizeLanguage(language);
+  const L = getReportLabels(pdfLang);
+  void labels;
   let tableStartPage = 0;
   let tableEndPage = 0;
   let backgroundColorForHeading = [];
   let headerRequiredOnPageNumber = [];
   const rowColors = ["#F3EDE8", "#C8D8DC"];
-  setPdfDownloadStatus("Creating Layout..");
+  setPdfDownloadStatus(L.pdf?.creatingLayout || "Creating Layout..");
   const pdf = new jsPDF({ format: "a4" });
+  const localizer = createPdfLocalizer(pdf, pdfLang);
+  if (localizer.enabled) {
+    const flatten = (o) =>
+      Object.values(o || {}).flatMap((v) => (typeof v === "object" ? flatten(v) : [String(v)]));
+    await preloadScriptFonts([
+      ...flatten(L),
+      displayState(selectedState, pdfLang),
+      displayDistrict(selectedCounty, pdfLang),
+      localizedReportName,
+    ]);
+    localizer.installAutoTable();
+  }
+  const localizeSpeciesCategories = (list) =>
+    Array.isArray(list)
+      ? list.map((item) =>
+          item && typeof item.species === "string"
+            ? { ...item, species: localizeCategory(item.species, pdfLang) }
+            : item
+        )
+      : list;
+  const localizedState = displayState(selectedState, pdfLang);
+  const localizedCounty = displayDistrict(selectedCounty, pdfLang);
   // capturing multiple images
+  // Google Maps draws tiles/overlays with CSS transforms that html2canvas
+  // often skips — convert transform matrix to left/top so polygons appear.
+  const prepareGoogleMapForCapture = (root) => {
+    if (!root) return () => {};
+    const transformed = root.querySelectorAll(".gm-style div");
+    const restorers = [];
+    transformed.forEach((node) => {
+      const style = window.getComputedStyle(node);
+      const transform = style.transform;
+      if (!transform || transform === "none") return;
+      const match = transform.match(/matrix\(([^)]+)\)/);
+      if (!match) return;
+      const parts = match[1].split(",").map((v) => parseFloat(v.trim()));
+      if (parts.length < 6 || (parts[4] === 0 && parts[5] === 0)) return;
+      const prevTransform = node.style.transform;
+      const prevLeft = node.style.left;
+      const prevTop = node.style.top;
+      node.style.transform = "none";
+      node.style.left = `${parts[4]}px`;
+      node.style.top = `${parts[5]}px`;
+      restorers.push(() => {
+        node.style.transform = prevTransform;
+        node.style.left = prevLeft;
+        node.style.top = prevTop;
+      });
+    });
+    return () => restorers.forEach((restore) => restore());
+  };
+
   const captureCanvasOld = async (ref) => {
     if (!ref?.current) {
       console.warn("Skipping capture: Element not found.");
       return null;
     }
-    return await html2canvas(ref.current, {
-      windowWidth: 1600,
-      useCORS: true,
-    });
+    const restore = prepareGoogleMapForCapture(ref.current);
+    try {
+      return await html2canvas(ref.current, {
+        windowWidth: 1600,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        ignoreElements: (node) => node?.tagName === "IFRAME",
+      });
+    } catch (err) {
+      console.warn("Map/heatmap capture failed:", err);
+      return null;
+    } finally {
+      restore();
+    }
   };
   const captureCanvas = async (elementRef) => {
-    if (!elementRef.current) return null;
-    return await html2canvas(elementRef.current, {
-      useCORS: true,
-      allowTaint: true,
-      logging: true,
-      windowWidth: elementRef.current.scrollWidth,
-      windowHeight: elementRef.current.scrollHeight,
-      scale: 2,
-    });
+    if (!elementRef?.current) return null;
+    const restore = prepareGoogleMapForCapture(elementRef.current);
+    try {
+      return await html2canvas(elementRef.current, {
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        windowWidth: elementRef.current.scrollWidth,
+        windowHeight: elementRef.current.scrollHeight,
+        scale: 2,
+        ignoreElements: (node) => node?.tagName === "IFRAME",
+      });
+    } catch (err) {
+      console.warn("Canvas capture failed:", err);
+      return null;
+    } finally {
+      restore();
+    }
   };
+  const canvasToDataUrl = (canvas) =>
+    canvas && typeof canvas.toDataURL === "function"
+      ? canvas.toDataURL("image/png")
+      : null;
+
   setPdfDownloadStatus("Gathering Data...");
-const canvas2 = await captureCanvas(otherScreen);
-const canvas5 = await captureCanvas(chartRef);
-const canvas7 = await captureCanvasOld(heatmapRef);
+  const canvas2 = await captureCanvas(otherScreen);
+  const canvas5 = await captureCanvas(chartRef);
+  const canvas7 = await captureCanvasOld(heatmapRef);
 
 // console.log("heatmapRef",heatmapRef)
 
@@ -172,36 +264,59 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
 
 
   setPdfDownloadStatus("Creating Tables...");
-  const canvas3 = await html2canvas(mostCommonSpeciesDiv.current, {
-    windowWidth: 2000,
-    useCORS: true,
-  });
+  let canvas3 = null;
+  let canvas4 = null;
+  let canvas6 = null;
+  try {
+    if (mostCommonSpeciesDiv?.current) {
+      canvas3 = await html2canvas(mostCommonSpeciesDiv.current, {
+        windowWidth: 2000,
+        useCORS: true,
+      });
+    }
+  } catch (err) {
+    console.warn("mostCommonSpecies capture failed:", err);
+  }
   setPdfDownloadStatus("Writing Images...");
-  const canvas4 = await html2canvas(seasonalChartDiv.current, {
-    windowWidth: 2000,
-    useCORS: true,
-  });
+  try {
+    if (seasonalChartDiv?.current) {
+      canvas4 = await html2canvas(seasonalChartDiv.current, {
+        windowWidth: 2000,
+        useCORS: true,
+      });
+    }
+  } catch (err) {
+    console.warn("seasonalChart capture failed:", err);
+  }
   setPdfDownloadStatus("Almost Done...");
   setPdfDownloadStatus("Please wait...");
-  const canvas6 = await html2canvas(footer.current, {
-    windowWidth: 1300,
-    useCORS: true,
-  });
+  try {
+    if (footer?.current) {
+      canvas6 = await html2canvas(footer.current, {
+        windowWidth: 1300,
+        useCORS: true,
+      });
+    }
+  } catch (err) {
+    console.warn("footer capture failed:", err);
+  }
   // Generating data for various tables
-  const iucnData = generateIUCNData(getDataForIucnRedListTable);
+  const iucnData = generateIUCNData(getDataForIucnRedListTable, pdfLang);
 
-  const soibData = generateSOIBData(getSoibConcernStatus);
+  const soibData = generateSOIBData(getSoibConcernStatus, pdfLang);
   // const soibConcernData = genrateSoibConcernStatus(getSoibConcernStatus);
-  const endemicData = generateEndemicData(getDataForEndemicSpeciesTable);
+  const endemicData = generateEndemicData(getDataForEndemicSpeciesTable, pdfLang);
   const waterBirdCongregationsData = generateWaterBirdCongregationData(
-    getDataForWaterbirdCongregation
+    getDataForWaterbirdCongregation,
+    pdfLang
   );
   const completeListOfSpeciesData = generateCompleteListOfSpeciesData(
-    completeListOfSpecies
+    completeListOfSpecies,
+    pdfLang
   );
 
-  const hotspotList = generateHotspotData(getHotspotAreas);
-  const observationsList = generateObservationList(effortDetails);
+  const hotspotList = generateHotspotData(getHotspotAreas, pdfLang);
+  const observationsList = generateObservationList(effortDetails, L);
   //writing first page with basic details to pdf in image format
   const pdfWidth = pdf.internal.pageSize.getWidth();
   generateFirstPage(
@@ -222,20 +337,25 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     iucnRedListCount,
     migrateCount,
     totalCount,
-    cmsAppendixSpecies,
-    citesAppendixSpecies,
-    soibConservationConcernSpecies,
+    localizeSpeciesCategories(cmsAppendixSpecies),
+    localizeSpeciesCategories(citesAppendixSpecies),
+    localizeSpeciesCategories(soibConservationConcernSpecies),
     NT_Count,
     VU_Count,
     EN_Count,
     CR_Count,
+    L,
+    localizer.text
   );
   //working on next page which has IUCN RED... table
-  const footerImg = canvas6.toDataURL("image/png");
-  const footerImgProperty = pdf.getImageProperties(footerImg);
+  const footerImg = canvasToDataUrl(canvas6);
+  const footerImgProperty = footerImg
+    ? pdf.getImageProperties(footerImg)
+    : null;
 
-  const footerImgHeight =
-    (footerImgProperty.height * pdfWidth) / footerImgProperty.width;
+  const footerImgHeight = footerImgProperty
+    ? (footerImgProperty.height * pdfWidth) / footerImgProperty.width
+    : 0;
   (soibData.length > 0 ||
     endemicData.length > 0 ||
     waterBirdCongregationsData > 0 || iucnData.length > 0) &&
@@ -249,7 +369,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       font: "GandhiFont",
       fontStyle: "bold",
       },
-      head: [["SOIB HIGH CONSERVATION PRIORITY SPECIES"]],
+      head: [[L.tables.soibHighPriority]],
       margin: { top: 30 },
       body: [],
       startY: 40,
@@ -270,7 +390,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["Species",  "Frequency of Reporting", "Year of Latest Report"]],
+      head: [[L.tables.species,  L.tables.frequencyOfReporting, L.tables.yearOfLatestReport]],
       styles: {
         cellPadding: 4, // Set padding for all cells
         font: "GandhiSans-Regular",
@@ -314,8 +434,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      ["SOIB HIGH CONSERVATION PRIORITY SPECIES"],
-      ["Species", "Frequency of Reporting", "Year of Latest Report"],
+      [L.tables.soibHighPriority],
+      [L.tables.species, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -330,7 +450,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["IUCN RED LIST SPECIES"]],
+      head: [[L.tables.iucnRedlistSpecies]],
       body: [],
       startY: addPageIfLessSpaceLeft(
         pdf.previousAutoTable.finalY,
@@ -350,7 +470,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["Species", "IUCN Status", "Frequency of Reporting", "Year of Latest Report"]],
+      head: [[L.tables.species, L.tables.iucnStatus, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport]],
       styles: {
         cellPadding: 4, // Set padding for all cells
         font: "GandhiSans-Regular",
@@ -398,8 +518,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      ["IUCN RED LIST SPECIES"],
-      ["Species", "IUCN Status", "Frequency of Reporting", "Year of Latest Report"],
+      [L.tables.iucnRedlistSpecies],
+      [L.tables.species, L.tables.iucnStatus, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -414,7 +534,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["ENDEMIC SPECIES"]],
+      head: [[L.tables.endemicSpecies]],
       body: [],
       font: "GandhiSans-Regular",
       fontStyle: "normal",
@@ -433,7 +553,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["Species", "Endemic Region", "Frequency of Reporting", "Year of Latest Report"]],
+      head: [[L.tables.species, L.tables.endemicRegion, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport]],
       styles: {
         cellPadding: 4, // Set padding for all cells
         font: "GandhiSans-Regular",
@@ -479,8 +599,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      ["ENDEMIC SPECIES"],
-      ["Species", "Endemic Region", "Frequency of Reporting", "Year of Latest Report"],
+      [L.tables.endemicSpecies],
+      [L.tables.species, L.tables.endemicRegion, L.tables.frequencyOfReporting, L.tables.yearOfLatestReport],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -495,7 +615,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["WATERBIRD CONGREGATIONS"]],
+      head: [[L.tables.waterbirdCongregations]],
       body: [],
       font: "GandhiSans-Regular",
       fontStyle: "normal",
@@ -513,7 +633,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["Species", "Highest Count", "1% of Biogeographic Population","Year of Report"]],
+      head: [[L.tables.species, L.tables.highestCount, L.tables.onePercentBiogeographic, L.tables.yearOfReport]],
       body: waterBirdCongregationsData,
       rowPageBreak: "avoid",
       startY: removeSpace(pdf.previousAutoTable.finalY),
@@ -558,51 +678,56 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      ["WATERBIRD CONGREGATIONS"],
-      ["Species", "Highest Count", "1% of Biogeographic Population"],
+      [L.tables.waterbirdCongregations],
+      [L.tables.species, L.tables.highestCount, L.tables.onePercentBiogeographic],
       headerRequiredOnPageNumber
     );
   }
   (!shouldDrawTable(waterBirdCongregationsData) && !addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY)) && pdf.addPage();
   shouldDrawTable(waterBirdCongregationsData) && pdf.addPage();
 
-  const mostCommonSpeciesImg = canvas3.toDataURL("image/png");
-  const mostCommonSpeciesImgProperty =
-    pdf.getImageProperties(mostCommonSpeciesImg);
-  const mostCommonSpeciesHeight =
-    (mostCommonSpeciesImgProperty.height * pdfWidth) /
-    mostCommonSpeciesImgProperty.width;
-  pdf.addImage(
-    mostCommonSpeciesImg,
-    "PNG",
-    0,
-    40,
-    pdfWidth,
-    mostCommonSpeciesHeight,
-    "one",
-    "fast"
-  );
+  const mostCommonSpeciesImg = canvasToDataUrl(canvas3);
+  if (mostCommonSpeciesImg) {
+    const mostCommonSpeciesImgProperty =
+      pdf.getImageProperties(mostCommonSpeciesImg);
+    const mostCommonSpeciesHeight =
+      (mostCommonSpeciesImgProperty.height * pdfWidth) /
+      mostCommonSpeciesImgProperty.width;
+    pdf.addImage(
+      mostCommonSpeciesImg,
+      "PNG",
+      0,
+      40,
+      pdfWidth,
+      mostCommonSpeciesHeight,
+      "one",
+      "fast"
+    );
+  }
 
   // pdf.addPage()
 
-  const sesonalChartImg = canvas4.toDataURL("image/png");
-  const seasonalChartImgProperties = pdf.getImageProperties(sesonalChartImg);
-  const seasonalChartHeight =
-    (seasonalChartImgProperties.height * pdfWidth) /
-    seasonalChartImgProperties.width;
-      pdf.addPage();
-  pdf.addImage(
-    sesonalChartImg,
-    "PNG",
-    0,
-    40,
-    pdfWidth,
-    seasonalChartHeight,
-    "two",
-    "fast"
-  );
-  { canvas2 && getSeasonalChartData?.length && pdf.addPage(); }
-    const secondImg = canvas2.toDataURL("image/png");
+  const sesonalChartImg = canvasToDataUrl(canvas4);
+  if (sesonalChartImg) {
+    const seasonalChartImgProperties = pdf.getImageProperties(sesonalChartImg);
+    const seasonalChartHeight =
+      (seasonalChartImgProperties.height * pdfWidth) /
+      seasonalChartImgProperties.width;
+    pdf.addPage();
+    pdf.addImage(
+      sesonalChartImg,
+      "PNG",
+      0,
+      40,
+      pdfWidth,
+      seasonalChartHeight,
+      "two",
+      "fast"
+    );
+  }
+  const secondImg = canvasToDataUrl(canvas2);
+  if (secondImg) {
+    if (getSeasonalChartData?.length) pdf.addPage();
     const hotspotImageProperties = pdf.getImageProperties(secondImg);
     // Edge-to-edge map capture on the left; compact hotspot stats stay beside it
     let mapImgWidth = 154;
@@ -617,7 +742,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       hotspotImageHeight = maxMapHeight;
       mapImgWidth = mapImgWidth * scale;
     }
-     pdf.addImage(
+     secondImg && pdf.addImage(
       secondImg,
       "PNG",
       mapImgX,
@@ -643,7 +768,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         fontStyle: "bold",
         fontSize: 8,
       },
-      head: [["Top Hotspots", "No of Species"]],
+      head: [[L.tables.topHotspots, L.tables.noOfSpecies]],
       styles: {
         cellPadding: 2,
         font: "GandhiSans-Regular",
@@ -668,47 +793,12 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         }
       },
     });
-  
-
 
     pdf.addPage();
-    // console.log("canvas5",canvas5)
-    // const seventhImg = canvas7.toDataURL("image/png");
-    // const fifthImage = canvas5?.toDataURL("image/png");
-    // // console.log("fifthImage",fifthImage);
+  }
 
-    // if(seventhImg && seventhImg.startsWith("data:image/png")){ 
-    //   // console.log("seventhImg",seventhImg)
-    //   const heatmapImageProperties = pdf.getImageProperties(seventhImg);
-    //   const pageWidthHmap = pdf.internal.pageSize.getWidth();
-    //   const imgWidthHmap = 280; // Fixed width (you can modify this)
-    //   const xPosHmap = (pageWidthHmap - imgWidthHmap) / 2; // Center horizontally
-    //   const mapYPosition = 60; // Starting position of the heatmap image
-    //   // const nextStartPosition = 40 + hotspotImageHeight + 20; 
-
-    //   const heatmapImageHeight =
-    //     (heatmapImageProperties.height * imgWidthHmap) / heatmapImageProperties.width;
-    //     const heatmapEndY = mapYPosition + heatmapImageHeight;
-    //     const marginBelowSeventhImg = 10; // Adjust this value as needed
-    //     const yPos = heatmapEndY + marginBelowSeventhImg;
-        
-    //     pdf.addImage(
-    //       seventhImg,
-    //       "PNG",
-    //       xPosHmap,
-    //       mapYPosition,
-    //       imgWidthHmap,
-    //       heatmapImageHeight,
-    //       "seven",
-    //       "fast"
-    //     );
-    //   }
-    //   pdf.addPage();
-
-      
-      if(canvas5){
-        const secondImg2 = canvas5.toDataURL("image/png");
-          // console.log(secondImg2,"secondImg2")
+      if (canvas5) {
+        const secondImg2 = canvasToDataUrl(canvas5);
           if (secondImg2 && secondImg2.startsWith("data:image/png")) {
             const hotspotImageProp = pdf.getImageProperties(secondImg2);
             const pageWidth = pdf.internal.pageSize.getWidth();
@@ -740,9 +830,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       }
       pdf.addPage();
 
-      
-       const seventhImg = canvas7.toDataURL("image/png");
-    const fifthImage = canvas5?.toDataURL("image/png");
+    const seventhImg = canvasToDataUrl(canvas7);
+    const fifthImage = canvasToDataUrl(canvas5);
     // console.log("fifthImage",fifthImage);
     // console.log("heatmapRef.current.style.width",heatmapRef.current.style.width)
     if(seventhImg && seventhImg.startsWith("data:image/png")){ 
@@ -784,7 +873,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["COMPLETE LIST OF SPECIES"]],
+      head: [[L.completeListOfSpecies]],
       body: [],
       font: "GandhiSans-Regular",
       margin: { top: 0},
@@ -801,7 +890,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
           font: "GandhiFont",
           fontStyle: "bold",
         },
-        head: [["Species", "SoIB Priority", "IUCN", "Endemic Region", "WLPA"]],
+        head: [[L.tables.species, L.tables.soibPriority, L.tables.iucn, L.tables.endemicRegion, L.tables.wlpa]],
         styles: {
           cellPadding: 3, // Set padding for all cells
           font: "GandhiSans-Regular",
@@ -846,8 +935,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      ["COMPLETE LIST OF SPECIES"],
-      ["Species", "SoIB Priority", "IUCN", "Endemic Region", "WLPA"],
+      [L.completeListOfSpecies],
+      [L.tables.species, L.tables.soibPriority, L.tables.iucn, L.tables.endemicRegion, L.tables.wlpa],
       headerRequiredOnPageNumber
     );
     addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY) && pdf.addPage();
@@ -863,7 +952,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         font: "GandhiFont",
         fontStyle: "bold",
       },
-      head: [["DATA CONTRIBUTIONS"]],
+      head: [[L.contributions.heading]],
       body: [],
       font: "GandhiSans-Regular",
       fontStyle: "normal",
@@ -921,8 +1010,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       tableStartPage,
       tableEndPage,
       backgroundColorForHeading,
-      ["DATA CONTRIBUTIONS"],
-      ["Species", "SoIB Priority", "IUCN", "Endemic Region", "WLPA"],
+      [L.contributions.heading],
+      [L.tables.species, L.tables.soibPriority, L.tables.iucn, L.tables.endemicRegion, L.tables.wlpa],
       headerRequiredOnPageNumber
     );
   }
@@ -943,46 +1032,55 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdf.setFont("GandhiFont", "bold");
     pdf.setTextColor("#ffffff");
     const pdfReportName = (reportName || "").toUpperCase();
-    const title = "BIRDS OF " + pdfReportName;
+    const title =
+      pdfLang === "en"
+        ? "BIRDS OF " + pdfReportName
+        : `${L.birdsOfUpper} ${(localizedReportName || reportName || "").toUpperCase()}`.trim();
     // Leave clear space for SoIB + MYNA logos on the left
     const titleMaxWidth = 152;
     const titleCenterX = 118;
-    let titleFontSize = 18;
+    const titleIsImage = localizer.enabled && needsImageText(title);
+    let titleFontSize = titleIsImage ? 16 : 18;
     pdf.setFontSize(titleFontSize);
-    while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
-      titleFontSize -= 0.5;
-      pdf.setFontSize(titleFontSize);
-    }
-    let titleLines = pdf.splitTextToSize(title, titleMaxWidth);
-    if (titleLines.length > 2) {
-      let truncated = title;
-      while (truncated.length > 20 && titleLines.length > 2) {
-        truncated = truncated.slice(0, -5).trimEnd() + "...";
-        titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
+    let titleLines = [title];
+    if (!titleIsImage) {
+      while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
+        titleFontSize -= 0.5;
+        pdf.setFontSize(titleFontSize);
+      }
+      titleLines = pdf.splitTextToSize(title, titleMaxWidth);
+      if (titleLines.length > 2) {
+        let truncated = title;
+        while (truncated.length > 20 && titleLines.length > 2) {
+          truncated = truncated.slice(0, -5).trimEnd() + "...";
+          titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
+        }
       }
     }
-    const titleY = titleLines.length > 1 ? 11 : 18;
-    pdf.text(titleLines, titleCenterX, titleY, { align: "center" });
+    const titleY = titleIsImage ? 14 : titleLines.length > 1 ? 11 : 18;
+    localizer.text(titleLines, titleCenterX, titleY, { align: "center" }, { maxWidth: titleMaxWidth });
     pdf.setFontSize(12);
     if (selectedState !== "") {
-      pdf.text("State: " + selectedState, 70, 27, "center");
-      pdf.text("District: " + selectedCounty, 140, 27, "center");
+      localizer.text(`${L.stateLabel}: ${localizedState}`, 70, 27, "center", { maxWidth: 62 });
+      localizer.text(`${L.districtLabel}: ${localizedCounty}`, 140, 27, "center", { maxWidth: 62 });
     }
     pdf.setFontSize(10);
-    pdf.text("Dates: " + dayjs(startDate).format("DD/MM/YYYY") + " " + "–" + " " + dayjs(endDate).format("DD/MM/YYYY"), 183, 35, "center");
+    localizer.text(`${L.dates}: ` + dayjs(startDate).format("DD/MM/YYYY") + " " + "–" + " " + dayjs(endDate).format("DD/MM/YYYY"), pdfLang === "en" ? 183 : 205, 35, pdfLang === "en" ? "center" : "right");
     pdf.setFontSize(12);
 
     pdf.setFont('GandhiSans-Regular', 'normal')
-    pdf.addImage(
-      footerImg,
-      "PNG",
-      0,
-      284,
-      pdfWidth,
-      footerImgHeight,
-      "footer",
-      "fast"
-    );
+    if (footerImg && footerImgHeight) {
+      pdf.addImage(
+        footerImg,
+        "PNG",
+        0,
+        284,
+        pdfWidth,
+        footerImgHeight,
+        "footer",
+        "fast"
+      );
+    }
     pdf.setFontSize(12);
     pdf.setTextColor(255, 255, 255);
     pdf.setFillColor(218, 184, 48);
@@ -993,7 +1091,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
   }
   headerRequiredOnPageNumber.map((item) => {
     pdf.setPage(item.page);
-    item.header !== "DATA CONTRIBUTIONS"
+    item.header !== L.contributions.heading
       ? pdf.autoTable({
         headStyles: {
           fillColor: [154, 114, 105],

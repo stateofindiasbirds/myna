@@ -4,6 +4,7 @@ import { Map, Polygon, GoogleApiWrapper, InfoWindow, Polyline} from 'google-maps
 import { useSelector } from 'react-redux';
 import BaseLayerToggle from './generatereport/BaseLayerToggle';
 import MapScaleBar from './generatereport/MapScaleBar';
+import { restrictGoogleMapToIndia } from '../config/indiaBounds';
 
 const HeatMap = (data) => {
   const [gridBounds, setGridBounds] = useState({ latMin: 0, latMax: 0, lngMin: 0, lngMax: 0 });
@@ -291,6 +292,7 @@ const HeatMap = (data) => {
           initialCenter={{ lat: (gridBounds.latMin + gridBounds.latMax) / 2, lng: (gridBounds.lngMin + gridBounds.lngMax) / 2 }}
           onReady={(mapProps, map) => {
             heatMapInstanceRef.current = map;
+            restrictGoogleMapToIndia(map);
             setHeatMapInstance(map);
             if (typeof data.onMapInstance === 'function') data.onMapInstance(map);
             if (data.google?.maps?.MapTypeId) {
@@ -302,7 +304,7 @@ const HeatMap = (data) => {
             }
             if (data.onMapReady && !data.mapZoomOut) data.onMapReady(mapProps, map);
           }}
-          zoom={7}
+          zoom={data.zoom || 7}
           style={{ height: "70vh", width: window.innerWidth > 758 ? '70vw' : '91vw' }}
           mapTypeControl={false}
           streetViewControl={false}
@@ -372,6 +374,6 @@ const HeatMap = (data) => {
 };
 
 export default GoogleApiWrapper({
-  apiKey: 'AIzaSyDhVAmY9KJ7SggfZqNrDrD_S3i6t7Nz1ig',
+  apiKey: process.env.REACT_APP_API_KEY,
 })(HeatMap);
 

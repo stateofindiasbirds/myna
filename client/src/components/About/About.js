@@ -2,6 +2,7 @@ import React from "react";
 import Navbar from "../Navbar/Navbar";
 import logo from "../../assets/images/logo.png";
 import dayjs from "dayjs";
+import { useGeographyConfig } from "../../context/GeographyConfigContext";
 // import HeatMapReport from "../HeatMapReport";
 const monthNames = [
   "Jan",
@@ -27,6 +28,7 @@ monthNames[today.getMonth()] +
 today.getFullYear();
 
 function About() {
+  const { dataEndDate } = useGeographyConfig();
   return (
     <>
       <Navbar />
@@ -42,7 +44,7 @@ function About() {
           {" "}
           www.ebird.org/india  
         </a>
-        {" "}  ,and includes public observations uploaded until {dayjs(process.env.REACT_APP_END_DATE || "2026-03-31").format("D MMMM YYYY")}. MYNA can
+        {" "}  ,and includes public observations uploaded until {dayjs(dataEndDate).format("D MMMM YYYY")}. MYNA can
         be typically used to explore the birds found in small regions like a
         district, taluk, panchayat, protected area, an eBird locality, or even a
         custom boundary defined by the user. It provides broad summaries of the

@@ -28,12 +28,20 @@ import MenuIcon from "@mui/icons-material/Menu";
 import Toolbar from "@mui/material/Toolbar";
 import AppBar from "@mui/material/AppBar";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import Report from "./Report";
 import Map from "./HMap";
 import { AiOutlineFileText } from "react-icons/ai";
 import kmlFileIcon from "../../../src/assets/images/kml.png";
 import { VscJson } from "react-icons/vsc";
 import "react-toastify/dist/ReactToastify.css";
+import LanguageSwitcher from "../LanguageSwitcher";
+import {
+  displayState,
+  displayDistrict,
+  displayLocality,
+} from "../../i18n/reportLabels";
+import { normalizeLanguage } from "../../i18n";
 import {
   GET_COUNT_BY_SCIENTIFIC_NAME,
   GET_DATA_FOR_ENDEMIC_SPECIES_TABLE,
@@ -55,7 +63,7 @@ import "./style.css";
 import InstructionModal from "./InstructionModal";
 import { Link } from "react-router-dom";
 import { CloseOutlined } from "@mui/icons-material";
-import { district, statesList } from "./staticLists/staticLists";
+import { useGeographyConfig } from "../../context/GeographyConfigContext";
 import {
   createTrack,
   buildDefaultReportName,
@@ -73,7 +81,9 @@ import { useDrawing } from "./contexts/Mapcontext";
 const drawerWidth = 360;
 const windowWidth = window.innerWidth;
 function Main(props) {
-
+  const { statesList, district, defaultStartDate, dataEndDate } = useGeographyConfig();
+  const { t, i18n } = useTranslation();
+  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const {
     GET_COUNT_BY_SCIENTIFIC_NAME,
     GET_DATA_FOR_IUCN_REDLIST_TABLE,
@@ -130,8 +140,8 @@ function Main(props) {
   const [districtList, setDistrictList] = useState([]);
   const [localitiesList, setLocalitiesList] = useState([]);
   const [editedData, setEditedData] = useState(null);
-  const [value, setValue] = useState("1900-01-01");
-  const [value2, setValue2] = useState(dayjs(process.env.REACT_APP_END_DATE || '2026-03-31'));
+  const [value, setValue] = useState(defaultStartDate);
+  const [value2, setValue2] = useState(dayjs(dataEndDate));
   const [showdate, setShowdate] = useState(true);
   const [area, setArea] = useState(null)
   const [boundary, setBoundary] = useState(null);
@@ -183,13 +193,12 @@ function Main(props) {
     const district = districtList.find(
       (item) => item.district === e.target.value
     );
-    const localities = district.localities;
-    setLocalitiesList(localities);
+    setLocalitiesList(district.localities);
     setSelectedCounty(e.target.value);
     setReportNameTouched(false);
   };
 
-  const handleLocalitySelect = async (e) => {
+  const handleLocalitySelect = (e) => {
     const locality = e.target.value;
     setMediumForReport("localityR")
     setSelectedLocality(locality);
@@ -200,28 +209,15 @@ function Main(props) {
       return;
     }
 
-    try {
-      const response = await api.get("users/locality_coords", {
-        params: {
-          state: selectedState,
-          county: selectedCounty,
-          locality,
-        },
-      });
-      const { latitude, longitude, localityId } = response.data || {};
-      if (latitude == null || longitude == null) {
-        return;
-      }
-      setLocalityPin({
-        lat: Number(latitude),
-        lng: Number(longitude),
-        name: locality,
-        localityId,
-      });
-    } catch (error) {
-      console.error("Error fetching locality coordinates:", error);
-      setLocalityPin(null);
+    const match = localitiesList.find((item) => item.name === locality);
+    if (match?.lat == null || match?.lon == null) {
+      return;
     }
+    setLocalityPin({
+      lat: Number(match.lat),
+      lng: Number(match.lon),
+      name: locality,
+    });
   };
   const sortAlphabetically = (array, origin) => {
     try {
@@ -234,6 +230,9 @@ function Main(props) {
       return array;
     }
   };
+
+  // The JSON can list one name twice in a district; show it once
+  const localityNames = [...new Set(localitiesList.map((item) => item.name))];
 
   const hiddenGeojsonInput = React.useRef();
   const hiddenShapefileInput = React.useRef();
@@ -710,76 +709,69 @@ function Main(props) {
 
 
   useEffect(() => {
-    // console.log('statesJsonData updated:', statesJsonData);
-
     try {
       if (selectedState && statesJsonData && Object.keys(statesJsonData).length > 0) {
-        setIsStateData(true); 
-        
-        // console.log('Processed statesJsonData:', statesJsonData);
-        
-        const toJson = {
-          "type": "FeatureCollection",
-          "features": [
+        // Never let a late state response overwrite an already-selected district
+        // boundary — that left the report map with Bihar's outline while zoomed
+        // into Madhepura (blue district line gone from the viewport).
+        if (selectedCounty) {
+          return;
+        }
+        setIsStateData(true);
+        setBoundary({
+          type: "FeatureCollection",
+          features: [
             {
-              "type": statesJsonData.type,
-              "properties": statesJsonData.properties,
-              "geometry": statesJsonData.geometry,
-            }
-          ]
-        };
-
-        setBoundary(toJson);
+              type: "Feature",
+              properties: statesJsonData.properties,
+              geometry: statesJsonData.geometry,
+            },
+          ],
+        });
       }
     } catch (error) {
       console.error('Error processing state boundary:', error);
     }
-  }, [statesJsonData]);
+  }, [statesJsonData, selectedState, selectedCounty]);
 
 
   useEffect(() => {
-    // console.log('district updated:', districtJsonData);
     try {
       if (selectedCounty && districtJsonData && Object.keys(districtJsonData).length > 0) {
-        setIsStateData(false); 
+        setIsStateData(false);
         let totalArea = 0;
-      
-       if(districtJsonData.properties.AREA != '' || districtJsonData.properties.AREA != null){
-        // console.log(districtJsonData.properties.AREA);
-        setArea(districtJsonData.properties.AREA);
-       }else if(districtJsonData){
-        const geometry = districtJsonData.geometry;
-        if (geometry.type === "Polygon") {
-          totalArea = getAreaOfPolygon(geometry.coordinates[0]) / 1000000;
-        } else if (geometry.type === "MultiPolygon") {
-          geometry.coordinates.forEach((polygon) => {
-            totalArea += getAreaOfPolygon(polygon[0]) / 1000000; 
-          });
-        }
-        setArea(totalArea);
-       }
-        
 
-        // Keep district geometry available for reports, but do not show it on the
-        // selection map once a locality (analysis unit) is chosen.
-        if (!selectedLocality) {
-          const toJson = {
-            "type": "FeatureCollection",
-            "features": [
-              {
-                "type": districtJsonData.type,
-                "properties": districtJsonData.properties,
-                "geometry": districtJsonData.geometry,
-              }
-            ]
-          };
-          setBoundary(toJson);
+        if (districtJsonData.properties.AREA != '' || districtJsonData.properties.AREA != null) {
+          setArea(districtJsonData.properties.AREA);
+        } else if (districtJsonData) {
+          const geometry = districtJsonData.geometry;
+          if (geometry.type === "Polygon") {
+            totalArea = getAreaOfPolygon(geometry.coordinates[0]) / 1000000;
+          } else if (geometry.type === "MultiPolygon") {
+            geometry.coordinates.forEach((polygon) => {
+              totalArea += getAreaOfPolygon(polygon[0]) / 1000000;
+            });
+          }
+          setArea(totalArea);
         }
-      } 
+
+        // Always keep district geometry for report/heatmap maps.
+        // Selection map still hides the outline when a locality is chosen.
+        setBoundary({
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: districtJsonData.properties,
+              geometry: districtJsonData.geometry,
+            },
+          ],
+        });
+      }
     } catch (error) {
-      console.error('Error processing state boundary:', error);
+      console.error('Error processing district boundary:', error);
     }
-  }, [districtJsonData, selectedLocality]);
+  }, [districtJsonData, selectedCounty]);
 
 
   
@@ -795,26 +787,25 @@ function Main(props) {
       />
       <div className="p-2 bg-[#DAB830] flex justify-between font  ">
         <div>
-          <img className="w-3/12" src={logo} />
+          <img className="w-3/12" src={logo} alt="MYNA" />
         </div>
         <div className="font-[Geo] text-3xl my-auto">MYNA</div>
       </div>
       <form onSubmit={handleSubmit}>
         <div className="p-4">
           <Stack spacing={3}>
+          <LanguageSwitcher />
 
           <div
               className={`text-black text-[1.4rem] !font-extrabold   break-keep gandhi-family`}
             >
-             Explore a Region
+             {t("nav.exploreRegion")}
             </div>
 
           <div
               onClick={() =>
                 uploadedgeojson || newPolygon
-                  ? toast.error(
-                    "Please clear polygon before using this feature"
-                  )
+                  ? toast.error(t("nav.clearPolygonFirst"))
                   : handleGeographyClick("Geography Button")
               }
               className={`text-white text-center break-keep gandhi-family  ${uploadedgeojson || newPolygon
@@ -822,17 +813,17 @@ function Main(props) {
                 : "bg-[#9A7269] hover:bg-[#955c4f] cursor-pointer"
                 } transition ease-linear hover: w-2/3 p-2 rounded`}
             >
-              CHOOSE GEOGRAPHY
+              {t("nav.chooseGeography")}
             </div>
             {showGeographySign ? (
               <>
                 <FormControl fullWidth>
-                  <InputLabel id="demo-simple-select-label">State</InputLabel>
+                  <InputLabel id="demo-simple-select-label">{t("nav.state")}</InputLabel>
                   <Select
                     labelId="demo-simple-select-label"
                     id="demo-simple-select"
                     onChange={handleSelectState}
-                    label="State"
+                    label={t("nav.state")}
                     name="state"
                     value={selectedState}
                   >
@@ -840,7 +831,7 @@ function Main(props) {
                       ? sortAlphabetically(statesList).map((item, i) => {
                         return (
                           <MenuItem key={i} value={item}>
-                            {item}
+                            {displayState(item, activeLang)}
                           </MenuItem>
                         );
                       })
@@ -849,13 +840,13 @@ function Main(props) {
                 </FormControl>
                 <FormControl fullWidth>
                   <InputLabel id="demo-simple-select-label">
-                    District
+                    {t("nav.district")}
                   </InputLabel>
                   <Select
                     labelId="demo-simple-select-label"
                     id="demo-simple-select"
                     onChange={handleSelectCounty}
-                    label="district"
+                    label={t("nav.district")}
                     required
                     name="district"
                     disabled={selectedState ? false : true}
@@ -866,7 +857,7 @@ function Main(props) {
                         (item, i) => {
                           return (
                             <MenuItem key={i} value={item.district}>
-                              {item.district}
+                              {displayDistrict(item.district, activeLang)}
                             </MenuItem>
                           );
                         }
@@ -877,22 +868,22 @@ function Main(props) {
 
                 <FormControl fullWidth>
                   <InputLabel id="demo-simple-select-label">
-                    Locality
+                    {t("nav.locality")}
                   </InputLabel>
                   <Select
                     labelId="demo-simple-select-label"
                     id="demo-simple-select"
                     onChange={handleLocalitySelect}
-                    label="Locality"
+                    label={t("nav.locality")}
                     name="locality"
                     disabled={selectedCounty ? false : true}
                     value={selectedLocality}
                   >
                     {localitiesList?.length > 0
-                      ? sortAlphabetically(localitiesList).map((item, i) => {
+                      ? sortAlphabetically(localityNames).map((item, i) => {
                         return (
                           <MenuItem key={i} value={item}>
-                            {item}
+                            {displayLocality(item, activeLang)}
                           </MenuItem>
                         );
                       })
@@ -908,7 +899,7 @@ function Main(props) {
                 : "bg-[#9A7269] hover:bg-[#955c4f] cursor-pointer"
                 } transition ease-linear hover: w-2/3 p-2 rounded`}
             >
-              DRAW POLYGON
+              {t("nav.drawPolygon")}
             </div>
               <div
                   onClick={() => {
@@ -921,7 +912,7 @@ function Main(props) {
                     }
 
                     if (newPolygon) {
-                      toast.error("Please clear polygon before using this feature");
+                      toast.error(t("nav.clearPolygonFirst"));
                     } else {
                       handleShowUploadFileComponent(!showUploadFileComponent);
                     }
@@ -931,7 +922,7 @@ function Main(props) {
                     : "bg-[#9A7269] hover:bg-[#955c4f] cursor-pointer"
                   } transition ease-linear hover: w-2/3 p-2 rounded`}
                   >
-                  UPLOAD FILE
+                  {t("nav.uploadFile")}
                 </div>
             {showUploadFileComponent && (
               <FormControl fullWidth>
@@ -941,7 +932,7 @@ function Main(props) {
                     className="cursor-pointer border-2 p-3 rounded border-green-400 flex justify-between text-xs ms-1 mt-2 text-red-600"
                   >
                     <div className="my-auto">
-                      {uploadedFileName || "REMOVE FILE"}
+                      {uploadedFileName || t("nav.removeFile")}
                     </div>
                     <div classname="my-auto">
                       <CloseOutlined size={12} />
@@ -973,7 +964,7 @@ function Main(props) {
                       >
                         <AttachFile className="cursor-pointer" />
                         <div className="text-base">
-                          {uploadedFileName || "Upload file"}
+                          {uploadedFileName || t("nav.uploadFileLabel")}
                         </div>
                       </IconButton>
                       <Menu
@@ -1023,7 +1014,7 @@ function Main(props) {
             )}
             <ToastContainer />
             <Typography variant="h6" component="h2">
-             <span className="gandhi-family-bold"> Date</span>
+             <span className="gandhi-family-bold"> {t("nav.date")}</span>
             </Typography>
             <Datepicker
               value={value}
@@ -1037,7 +1028,7 @@ function Main(props) {
             <FormControl>
               <TextField
                 id="standard-basic"
-                label="Name of Report"
+                label={t("nav.nameOfReport")}
                 variant="outlined"
                 value={reportName ? reportName : ""}
                 onChange={(e) => {
@@ -1050,7 +1041,7 @@ function Main(props) {
                 error={reportName.length > REPORT_NAME_MAX_LENGTH}
                 helperText={
                   reportName.length > REPORT_NAME_MAX_LENGTH
-                    ? `Report name cannot exceed ${REPORT_NAME_MAX_LENGTH} characters.`
+                    ? t("nav.reportNameTooLong", { max: REPORT_NAME_MAX_LENGTH })
                     : null
                 }
               />
@@ -1172,13 +1163,13 @@ function Main(props) {
               onChange={handleGeoFile}
               style={{ display: "none" }}
             />
-            <Tooltip title="Click to Generate Report">
+            <Tooltip title={t("nav.generateReportTooltip")}>
               <Button
                 type="submit"
                 style={{ backgroundColor: "#DAB830", color: "white" }}
                 variant="contained"
               >
-                <span className="gandhi-family-bold">Generate Report</span>
+                <span className="gandhi-family-bold">{t("nav.generateReport")}</span>
               </Button>
             </Tooltip>
            
@@ -1187,9 +1178,9 @@ function Main(props) {
         <div className="mt-4 p-4 text-sm text-gray-500 gandhi-family">
           <Stack spacing={1}>
             {/* <Link to="/heatmap">HeatMap</Link> */}
-            <a href="https://www.youtube.com/watch?v=bqPDnbQ9v8Y" target="_blank" onclick="gtag('event', 'click', {'event_category': 'YouTube', 'event_label': 'MYNA User'});">Watch Video</a>
-            <Link to="/about">About Myna</Link>
-            <Link to="/instructions">How to Use Myna?</Link>
+            <a href="https://www.youtube.com/watch?v=bqPDnbQ9v8Y" target="_blank" rel="noreferrer" onclick="gtag('event', 'click', {'event_category': 'YouTube', 'event_label': 'MYNA User'});">{t("nav.watchVideo")}</a>
+            <Link to="/about">{t("nav.aboutMyna")}</Link>
+            <Link to="/instructions">{t("nav.howToUse")}</Link>
           </Stack>
         </div>
       </form>

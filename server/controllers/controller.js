@@ -8,6 +8,7 @@ const fs = require("fs");
 const db = require("../config/db");
 const { sequelize } = require('../models/birdsData');
 const moment = require('moment');
+const { getDataEndDate } = require("../helper/dataEndDate");
 
 async function getMonthlyData(birds, scientificName, frequency, getMonth) {
   const frequencyCount = birds.reduce((acc, bird) => {
@@ -884,7 +885,7 @@ async count3(req, res) {
 async graph(req, res) {
   const { state, county, locality } = req.query;
   const defaultStart = req.query.start || '01-01-1900';  
-  const defaultEnd = req.query.end || process.env.END_DATE || '31-03-2026'; 
+  const defaultEnd = req.query.end || getDataEndDate(); 
 
   // Accept and normalize both MM-DD-YYYY and DD-MM-YYYY formats
   const parseDate = (dateStr) => {
@@ -4311,9 +4312,6 @@ async graph(req, res) {
 
   async completeListOfSpeciesGi(req, res) {
     const { state, county, locality } = req.query;
-    if(locality){
-      return
-    }
     const start = req.query.start || false;
     const end = req.query.end || false;
     if (start && end && state && county && locality) {

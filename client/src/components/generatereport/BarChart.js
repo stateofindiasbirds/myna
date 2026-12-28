@@ -3,8 +3,10 @@ import { BarChart } from "@mui/x-charts/BarChart";
 import { useSelector } from "react-redux";
 import { useMediaQuery, Tooltip } from "@mui/material";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
+import { useTranslation } from "react-i18next";
 
 const Chart = ({mapZoomOut}) => {
+  const { t } = useTranslation();
   const allYearsCount = useSelector((state) => state?.UserReducer?.getAllYearsCount?.data) || {};
   const startDate = useSelector((state) => state?.UserReducer?.getAllYearsCount?.startdate) 
   const startYear = new Date(startDate);
@@ -67,7 +69,7 @@ const Chart = ({mapZoomOut}) => {
     <div style={{ textAlign: "center", margin: "20px 0", overflowX: "auto" }}>
       {/* Heading and Info Button */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px" }}>
-        <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: isMobile ? "18px" : "24px" }}>SPECIES ACCUMULATION</h2>
+        <h2 className="text-center xsm:text-2xl sm:text-lg md:text-6xl lg:text-6xl gandhi-family-bold my-10 p-4 flex justify-center" style={{ margin: 0, fontSize: isMobile ? "18px" : "24px" }}>{t("report.speciesAccumulation")}</h2>
         {/* <button
           className="gandhi-family"
           style={{
@@ -85,7 +87,7 @@ const Chart = ({mapZoomOut}) => {
           i
         </button> */}
         <Tooltip
-          title="This graph shows the cumulative number of species reported over the years."
+          title={t("report.speciesAccumulationTooltip")}
           placement="top"
           arrow
           enterTouchDelay={0} // show immediately on tap
@@ -114,7 +116,7 @@ const Chart = ({mapZoomOut}) => {
     {
       data: keys,
       scaleType: "band",
-      label: "YEAR",
+      label: t("report.yearAxis"),
       labelStyle: {
         fontSize: isMobile ? 12 : 16,
         fontFamily: "Gandhi Sans Bold",
@@ -129,7 +131,7 @@ const Chart = ({mapZoomOut}) => {
   ]}
   yAxis={[
     {
-      label: "CUMULATIVE NUMBER OF SPECIES",
+      label: t("report.cumulativeSpeciesAxis"),
       labelStyle: {
         fontSize: isMobile ? 12 : 15,
         fontFamily: "Gandhi Sans Bold",

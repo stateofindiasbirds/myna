@@ -1,7 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { Grid, useMediaQuery } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import { displayBirdName } from "../../../i18n/reportLabels";
+import { normalizeLanguage } from "../../../i18n";
 
 const SeasonalChart = (props) => {
+  const { i18n } = useTranslation();
+  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const { getSeasonalChartData, changeLayoutForReport } = props;
   const [activePopover, setActivePopover] = useState(null);
   const [popoverContent, setPopoverContent] = useState(null);
@@ -90,7 +95,7 @@ const SeasonalChart = (props) => {
                         className={`gandhi-family text-[14px] sm:text-[15px] md:text-[16px] lg:text-[15px] xlg:text-[20px] 
                           ${changeLayoutForReport ? "text-[14px] sm:text-[15px] md:text-[16px]" : ""}`}
                       >
-                        {item?.indiaChecklistCommonName}
+                        {displayBirdName(item?.indiaChecklistScientificName, item?.indiaChecklistCommonName, activeLang)}
                       </span>
                     </div>
 

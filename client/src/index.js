@@ -1,7 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
+import "./i18n";
 import App from "./App";
+import { GeographyConfigProvider } from "./context/GeographyConfigContext";
 import reportWebVitals from "./reportWebVitals";
 import { Provider } from "react-redux";
 import { store } from "./redux/storeConfig/store";
@@ -11,7 +13,9 @@ const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
     <Provider store={store}>
-      <App />
+      <GeographyConfigProvider>
+        <App />
+      </GeographyConfigProvider>
     </Provider>
   </React.StrictMode>
 );

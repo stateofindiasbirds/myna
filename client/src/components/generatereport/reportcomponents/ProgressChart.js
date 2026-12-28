@@ -2,8 +2,13 @@
 import React, { useEffect, useState } from "react";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { Tooltip } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import { displayBirdName } from "../../../i18n/reportLabels";
+import { normalizeLanguage } from "../../../i18n";
 
 function ProgressChart(props) {
+  const { t, i18n } = useTranslation();
+  const activeLang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
   const { getMostCommonSpeciesData, changeLayoutForReport } = props;
   const [maxPercent, setMaxPercent] = useState(0);
 
@@ -42,10 +47,10 @@ function ProgressChart(props) {
     <div className="p-4 md:p-6">
       {getMostCommonSpeciesData?.length > 0 && (
         <div className="gandhi-family-bold text-center xsm:text-2xl sm:text-base  lg:text-4xl md:text-4xl xlg:text-4xl  font-bold my-10 flex justify-center">
-          MOST COMMON SPECIES
+          {t("report.mostCommonSpecies")}
           {!changeLayoutForReport && (
             <Tooltip 
-            title="Most Common Species chart includes the top ten common species by their frequency of reporting."
+            title={t("tables.mostCommonTooltip")}
             placement="top"
             arrow
             enterTouchDelay={0} // show immediately on tap
@@ -73,7 +78,7 @@ function ProgressChart(props) {
             {/* Name Section */}
             <div className="w-1/4">
               <div>
-                <span className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm font-medium">{item?.indiaChecklistCommonName}</span>
+                <span className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm font-medium">{displayBirdName(item?.indiaChecklistScientificName, item?.indiaChecklistCommonName, activeLang)}</span>
               </div>
               <div>
                 <span className="gandhi-family text-[.6rem] sm:text-sm lg:text-lg md:text-sm italic">{item?.indiaChecklistScientificName}</span>

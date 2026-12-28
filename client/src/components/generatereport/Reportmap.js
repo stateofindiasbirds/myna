@@ -10,6 +10,12 @@ import { VscJson } from "react-icons/vsc";
 import geojsonToKml from "geojson-to-kml";
 import shpwrite from '@mapbox/shp-write';
 import ReactLeafletGoogleLayer from "react-leaflet-google-layer";
+import {
+  INDIA_CENTER,
+  INDIA_LEAFLET_BOUNDS,
+  INDIA_MIN_ZOOM,
+  INDIA_DEFAULT_ZOOM,
+} from "../../config/indiaBounds";
 import { formattedDate } from "./helpers/generateReportTableData";
 import "@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css";
 import MyControls from "./MyControls";
@@ -553,7 +559,12 @@ const handleKmlDownload = () => {
         className="absolute top-[12px] right-[12px] z-[1100]"
       />
 
-      <MapContainer className="h-[95vh] md:h-[100vh] w-[100%]" center={[25.21, 79.32]} zoom={4}>
+      <MapContainer className="h-[95vh] md:h-[100vh] w-[100%]" center={[INDIA_CENTER.lat, INDIA_CENTER.lng]}
+        zoom={INDIA_DEFAULT_ZOOM()}
+        minZoom={INDIA_MIN_ZOOM()}
+        maxBounds={INDIA_LEAFLET_BOUNDS}
+        maxBoundsViscosity={1.0}
+      >
         <ScaleControl position="bottomleft" metric={true} imperial={false} />
         <PolygonDrawer startPolygonDrawing={startPolygonDrawing} setStartPolygonDrawing={setStartPolygonDrawing} setPolyEnd={setPolyEnd} />
         <ReactLeafletGoogleLayer

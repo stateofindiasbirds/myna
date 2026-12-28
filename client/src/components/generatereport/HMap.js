@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Map, GoogleApiWrapper, Polygon } from 'google-maps-react';
 import CloseIcon from "@mui/icons-material/Close";
 import { Tooltip } from "@mui/material";
+import { restrictGoogleMapToIndia } from "../../config/indiaBounds";
 
 const HMap = (props) => {
   const { dataForMap, editedData, onClose, boundary, google } = props;
@@ -121,6 +122,7 @@ const HMap = (props) => {
             <Map
               style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "white", display: "flex", justifyContent: "center", alignItems: "center" }}
               google={google}
+              onReady={(mapProps, map) => restrictGoogleMapToIndia(map)}
               zoom={(editedData ? 9 : 9.5)}
               initialCenter={(convertedData && getPolygonCenter(convertedData)) || (editedData && getPolygonCenter(editedData)) || (boundaryData && getPolygonCenter(boundaryData)) || { lat: 25.21, lng: 79.32 }}
             >
