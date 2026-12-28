@@ -46,7 +46,6 @@ import {
 } from "../../i18n/reportLabels";
 import LanguageSwitcher from "../LanguageSwitcher";
 import { normalizeLanguage } from "../../i18n";
-import { restrictGoogleMapToIndia } from "../../config/indiaBounds";
 
 
 // import { position } from "html2canvas/dist/types/css/property-descriptors/position";
@@ -634,7 +633,6 @@ function Report(props) {
 
   const onReportMapReady = (mapProps, map) => {
     reportMapInstanceRef.current = map;
-    restrictGoogleMapToIndia(map);
     setReportMapInstance(map);
     applyMapBaseLayer(map);
     const drewBoundary = drawGeographyBoundaryOnMap(map);
@@ -763,17 +761,7 @@ function Report(props) {
           endDate,
           getSeasonalChartData,
           getReportLabels(normalizeLanguage(i18n.resolvedLanguage || i18n.language)),
-          normalizeLanguage(i18n.resolvedLanguage || i18n.language),
-          (() => {
-            const lang = normalizeLanguage(i18n.resolvedLanguage || i18n.language);
-            return selectedLocality
-              ? displayLocality(selectedLocality, lang)
-              : selectedCounty
-                ? displayDistrict(selectedCounty, lang)
-                : selectedState
-                  ? displayState(selectedState, lang)
-                  : reportName;
-          })()
+          normalizeLanguage(i18n.resolvedLanguage || i18n.language)
         );
       }, 3000);
     }
@@ -1145,42 +1133,6 @@ function Report(props) {
       );
     }
   }, [props.bufferData]);
-
-  // A locality has no boundary polygon, so give the heatmap a rectangle covering the 5 km
-  // grid cells that contain its checklists (same grid step as HeatMap.js).
-  const localityHeatPaths = useMemo(() => {
-    if (!selectedLocality) return null;
-    const STEP = 0.045;
-    const snap = (v) => parseFloat((Math.floor(v / STEP + 1e-9) * STEP).toFixed(3));
-    let lats = [];
-    let lngs = [];
-    (completeListOfSpeciesGi || []).forEach((e) => {
-      const la = Number(e.latitude);
-      const lo = Number(e.longitude);
-      if (Number.isFinite(la) && Number.isFinite(lo)) {
-        lats.push(la);
-        lngs.push(lo);
-      }
-    });
-    if (!lats.length && localityPin) {
-      lats = [Number(localityPin.lat)];
-      lngs = [Number(localityPin.lng)];
-    }
-    if (!lats.length || lats.some((v) => !Number.isFinite(v))) return null;
-    // tiny margin so the cell corners fall strictly inside (point-in-polygon is unreliable on edges)
-    const EPS = 0.0005;
-    const minLat = snap(Math.min(...lats)) - EPS;
-    const minLng = snap(Math.min(...lngs)) - EPS;
-    const maxLat = snap(Math.max(...lats)) + STEP + EPS;
-    const maxLng = snap(Math.max(...lngs)) + STEP + EPS;
-    return [
-      { lat: minLat, lng: minLng },
-      { lat: maxLat, lng: minLng },
-      { lat: maxLat, lng: maxLng },
-      { lat: minLat, lng: maxLng },
-      { lat: minLat, lng: minLng },
-    ];
-  }, [selectedLocality, completeListOfSpeciesGi, localityPin]);
 
   const isLine = useMemo(() => {
     // Check newPolygon shape type OR GeoJSON type
@@ -1821,7 +1773,6 @@ function Report(props) {
                     isPolygon={editedData ? true : false}
                     stateName={stateName}
                     paths={
-                      (selectedLocality && localityHeatPaths) ||
                       (showDistrictBoundary &&
                         (boundaryData || boundaryMultiPolygonPaths)) ||
                       (isEditedMultiPolygon ? null : editedData) ||
@@ -1846,7 +1797,6 @@ function Report(props) {
                     mapBaseLayer={mapBaseLayer}
                     onMapBaseLayerChange={setMapBaseLayer}
                     hideBaseLayerToggle={changeLayoutForReport}
-                    zoom={selectedLocality ? 12 : undefined}
                     onMapInstance={(map) => {
                       heatMapInstanceRef.current = map;
                     }}
@@ -1880,7 +1830,7 @@ function Report(props) {
                     </div>
                   </div>
                   <div className="text-center text-3xl  gandhi-family text-[20px]  mt-[5px]">
-                    {t("report.percentageOfCompleteLists", { total: highestNumber })}
+                    PERCENTAGE OF COMPLETE LISTS (Total={highestNumber})
                   </div>
                 </div>
               </div>

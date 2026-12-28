@@ -47,12 +47,7 @@
     "dataContributions": "ডেটা অবদান",
     "area": "এলাকা",
     "buffer": "বাফার",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 থেকে {{date}} তারিখে তৈরি",
-    "speciesAccumulation": "প্রজাতি সঞ্চয়",
-    "speciesAccumulationTooltip": "এই গ্রাফটি বছরের পর বছর নথিভুক্ত প্রজাতির ক্রমযোজিত সংখ্যা দেখায়।",
-    "yearAxis": "বছর",
-    "cumulativeSpeciesAxis": "প্রজাতির ক্রমযোজিত সংখ্যা",
-    "percentageOfCompleteLists": "সম্পূর্ণ তালিকার শতাংশ (মোট={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 থেকে {{date}} তারিখে তৈরি"
   },
   "highlights": {
     "total": "মোট",

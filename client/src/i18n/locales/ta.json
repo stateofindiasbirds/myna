@@ -47,12 +47,7 @@
     "dataContributions": "தரவு பங்களிப்புகள்",
     "area": "பரப்பளவு",
     "buffer": "இடையகம்",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 இல் இருந்து {{date}} அன்று உருவாக்கப்பட்டது",
-    "speciesAccumulation": "இனங்கள் குவிப்பு",
-    "speciesAccumulationTooltip": "இந்த வரைபடம் ஆண்டுகளில் பதிவான இனங்களின் ஒட்டுமொத்த எண்ணிக்கையைக் காட்டுகிறது.",
-    "yearAxis": "ஆண்டு",
-    "cumulativeSpeciesAxis": "இனங்களின் ஒட்டுமொத்த எண்ணிக்கை",
-    "percentageOfCompleteLists": "முழுமையான பட்டியல்களின் சதவீதம் (மொத்தம்={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 இல் இருந்து {{date}} அன்று உருவாக்கப்பட்டது"
   },
   "highlights": {
     "total": "மொத்தம்",

@@ -47,12 +47,7 @@
     "dataContributions": "డేటా సహకారాలు",
     "area": "వైశాల్యం",
     "buffer": "బఫర్",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 నుండి {{date}}న సృష్టించబడింది",
-    "speciesAccumulation": "జాతుల సంచయం",
-    "speciesAccumulationTooltip": "ఈ గ్రాఫ్ సంవత్సరాలుగా నమోదైన జాతుల సంచిత సంఖ్యను చూపిస్తుంది.",
-    "yearAxis": "సంవత్సరం",
-    "cumulativeSpeciesAxis": "జాతుల సంచిత సంఖ్య",
-    "percentageOfCompleteLists": "పూర్తి జాబితాల శాతం (మొత్తం={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 నుండి {{date}}న సృష్టించబడింది"
   },
   "highlights": {
     "total": "మొత్తం",

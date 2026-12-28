@@ -47,12 +47,7 @@
     "dataContributions": "डेटा योगदान",
     "area": "क्षेत्रफळ",
     "buffer": "बफर",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 वरून {{date}} रोजी तयार",
-    "speciesAccumulation": "प्रजाती संचयन",
-    "speciesAccumulationTooltip": "हा आलेख वर्षानुवर्षे नोंदवलेल्या प्रजातींची संचयी संख्या दर्शवतो.",
-    "yearAxis": "वर्ष",
-    "cumulativeSpeciesAxis": "प्रजातींची संचयी संख्या",
-    "percentageOfCompleteLists": "पूर्ण यादींची टक्केवारी (एकूण={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 वरून {{date}} रोजी तयार"
   },
   "highlights": {
     "total": "एकूण",

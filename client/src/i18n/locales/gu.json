@@ -47,12 +47,7 @@
     "dataContributions": "ડેટા યોગદાન",
     "area": "વિસ્તાર",
     "buffer": "બફર",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3થી {{date}}ના રોજ તૈયાર",
-    "speciesAccumulation": "પ્રજાતિ સંચય",
-    "speciesAccumulationTooltip": "આ ગ્રાફ વર્ષો દરમિયાન નોંધાયેલી પ્રજાતિઓની સંચિત સંખ્યા દર્શાવે છે.",
-    "yearAxis": "વર્ષ",
-    "cumulativeSpeciesAxis": "પ્રજાતિઓની સંચિત સંખ્યા",
-    "percentageOfCompleteLists": "સંપૂર્ણ યાદીઓની ટકાવારી (કુલ={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3થી {{date}}ના રોજ તૈયાર"
   },
   "highlights": {
     "total": "કુલ",

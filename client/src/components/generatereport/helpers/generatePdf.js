@@ -20,20 +20,13 @@ import {
   isHeadingRequired,
   generateCustomFirstCellWithScientificName,
   generateObservationList,
-  localizeCategory,
   createHyperlinkForYear,
   createHyperlinkForYearSoib
   // genrateSoibConcernStatus
 } from "./generateReportTableData";
 // import { data } from "autoprefixer";
 import { generateFirstPage } from "./generateFirstPage";
-import {
-  getReportLabels,
-  displayState,
-  displayDistrict,
-} from "../../../i18n/reportLabels";
-import { normalizeLanguage } from "../../../i18n";
-import { createPdfLocalizer, preloadScriptFonts, needsImageText } from "./pdfLocalization";
+import { getReportLabels } from "../../../i18n/reportLabels";
 export const handleDownloadPdf = async (
   PrintScreen,
   otherScreen,
@@ -84,17 +77,17 @@ export const handleDownloadPdf = async (
   getSeasonalChartData,
   labels,
   language = "en",
-  localizedReportName = ""
+
 ) => {
   const shouldDrawTable = (data) => {
     return data.length > 0 ? true : false;
   };
-  // English: vector text with the Gandhi fonts (unchanged).
-  // Other languages: Latin text/numbers/hyperlinks stay vector; Indic text is rendered by
-  // the browser (Noto fonts, proper shaping) and embedded as images (see pdfLocalization.js).
-  const pdfLang = normalizeLanguage(language);
-  const L = getReportLabels(pdfLang);
+  // PDF uses vector text (scannable) + year hyperlinks via autotable.
+  // Gandhi fonts are Latin-only, so PDF copy stays English while the on-screen preview can be localized.
   void labels;
+  void language;
+  const L = getReportLabels("en");
+  const pdfLang = "en";
   let tableStartPage = 0;
   let tableEndPage = 0;
   let backgroundColorForHeading = [];
@@ -102,28 +95,6 @@ export const handleDownloadPdf = async (
   const rowColors = ["#F3EDE8", "#C8D8DC"];
   setPdfDownloadStatus(L.pdf?.creatingLayout || "Creating Layout..");
   const pdf = new jsPDF({ format: "a4" });
-  const localizer = createPdfLocalizer(pdf, pdfLang);
-  if (localizer.enabled) {
-    const flatten = (o) =>
-      Object.values(o || {}).flatMap((v) => (typeof v === "object" ? flatten(v) : [String(v)]));
-    await preloadScriptFonts([
-      ...flatten(L),
-      displayState(selectedState, pdfLang),
-      displayDistrict(selectedCounty, pdfLang),
-      localizedReportName,
-    ]);
-    localizer.installAutoTable();
-  }
-  const localizeSpeciesCategories = (list) =>
-    Array.isArray(list)
-      ? list.map((item) =>
-          item && typeof item.species === "string"
-            ? { ...item, species: localizeCategory(item.species, pdfLang) }
-            : item
-        )
-      : list;
-  const localizedState = displayState(selectedState, pdfLang);
-  const localizedCounty = displayDistrict(selectedCounty, pdfLang);
   // capturing multiple images
   // Google Maps draws tiles/overlays with CSS transforms that html2canvas
   // often skips — convert transform matrix to left/top so polygons appear.
@@ -315,7 +286,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdfLang
   );
 
-  const hotspotList = generateHotspotData(getHotspotAreas, pdfLang);
+  const hotspotList = generateHotspotData(getHotspotAreas);
   const observationsList = generateObservationList(effortDetails, L);
   //writing first page with basic details to pdf in image format
   const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -337,15 +308,14 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     iucnRedListCount,
     migrateCount,
     totalCount,
-    localizeSpeciesCategories(cmsAppendixSpecies),
-    localizeSpeciesCategories(citesAppendixSpecies),
-    localizeSpeciesCategories(soibConservationConcernSpecies),
+    cmsAppendixSpecies,
+    citesAppendixSpecies,
+    soibConservationConcernSpecies,
     NT_Count,
     VU_Count,
     EN_Count,
     CR_Count,
-    L,
-    localizer.text
+    L
   );
   //working on next page which has IUCN RED... table
   const footerImg = canvasToDataUrl(canvas6);
@@ -742,7 +712,7 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       hotspotImageHeight = maxMapHeight;
       mapImgWidth = mapImgWidth * scale;
     }
-     secondImg && pdf.addImage(
+     pdf.addImage(
       secondImg,
       "PNG",
       mapImgX,
@@ -1032,40 +1002,33 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdf.setFont("GandhiFont", "bold");
     pdf.setTextColor("#ffffff");
     const pdfReportName = (reportName || "").toUpperCase();
-    const title =
-      pdfLang === "en"
-        ? "BIRDS OF " + pdfReportName
-        : `${L.birdsOfUpper} ${(localizedReportName || reportName || "").toUpperCase()}`.trim();
+    const title = "BIRDS OF " + pdfReportName;
     // Leave clear space for SoIB + MYNA logos on the left
     const titleMaxWidth = 152;
     const titleCenterX = 118;
-    const titleIsImage = localizer.enabled && needsImageText(title);
-    let titleFontSize = titleIsImage ? 16 : 18;
+    let titleFontSize = 18;
     pdf.setFontSize(titleFontSize);
-    let titleLines = [title];
-    if (!titleIsImage) {
-      while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
-        titleFontSize -= 0.5;
-        pdf.setFontSize(titleFontSize);
-      }
-      titleLines = pdf.splitTextToSize(title, titleMaxWidth);
-      if (titleLines.length > 2) {
-        let truncated = title;
-        while (truncated.length > 20 && titleLines.length > 2) {
-          truncated = truncated.slice(0, -5).trimEnd() + "...";
-          titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
-        }
+    while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
+      titleFontSize -= 0.5;
+      pdf.setFontSize(titleFontSize);
+    }
+    let titleLines = pdf.splitTextToSize(title, titleMaxWidth);
+    if (titleLines.length > 2) {
+      let truncated = title;
+      while (truncated.length > 20 && titleLines.length > 2) {
+        truncated = truncated.slice(0, -5).trimEnd() + "...";
+        titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
       }
     }
-    const titleY = titleIsImage ? 14 : titleLines.length > 1 ? 11 : 18;
-    localizer.text(titleLines, titleCenterX, titleY, { align: "center" }, { maxWidth: titleMaxWidth });
+    const titleY = titleLines.length > 1 ? 11 : 18;
+    pdf.text(titleLines, titleCenterX, titleY, { align: "center" });
     pdf.setFontSize(12);
     if (selectedState !== "") {
-      localizer.text(`${L.stateLabel}: ${localizedState}`, 70, 27, "center", { maxWidth: 62 });
-      localizer.text(`${L.districtLabel}: ${localizedCounty}`, 140, 27, "center", { maxWidth: 62 });
+      pdf.text("State: " + selectedState, 70, 27, "center");
+      pdf.text("District: " + selectedCounty, 140, 27, "center");
     }
     pdf.setFontSize(10);
-    localizer.text(`${L.dates}: ` + dayjs(startDate).format("DD/MM/YYYY") + " " + "–" + " " + dayjs(endDate).format("DD/MM/YYYY"), pdfLang === "en" ? 183 : 205, 35, pdfLang === "en" ? "center" : "right");
+    pdf.text("Dates: " + dayjs(startDate).format("DD/MM/YYYY") + " " + "–" + " " + dayjs(endDate).format("DD/MM/YYYY"), 183, 35, "center");
     pdf.setFontSize(12);
 
     pdf.setFont('GandhiSans-Regular', 'normal')

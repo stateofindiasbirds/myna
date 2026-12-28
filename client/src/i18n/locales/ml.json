@@ -47,12 +47,7 @@
     "dataContributions": "ഡാറ്റ സംഭാവനകൾ",
     "area": "വിസ്തീർണ്ണം",
     "buffer": "ബഫർ",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 ൽ നിന്ന് {{date}} ന് സൃഷ്ടിച്ചത്",
-    "speciesAccumulation": "സ്പീഷീസ് ശേഖരണം",
-    "speciesAccumulationTooltip": "ഈ ഗ്രാഫ് വർഷങ്ങളായി റിപ്പോർട്ട് ചെയ്ത സ്പീഷീസുകളുടെ ആകെ സഞ്ചിത എണ്ണം കാണിക്കുന്നു.",
-    "yearAxis": "വർഷം",
-    "cumulativeSpeciesAxis": "സ്പീഷീസുകളുടെ സഞ്ചിത എണ്ണം",
-    "percentageOfCompleteLists": "പൂർണ്ണ ലിസ്റ്റുകളുടെ ശതമാനം (ആകെ={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 ൽ നിന്ന് {{date}} ന് സൃഷ്ടിച്ചത്"
   },
   "highlights": {
     "total": "ആകെ",

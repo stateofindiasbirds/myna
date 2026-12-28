@@ -47,12 +47,7 @@
     "dataContributions": "ಡೇಟಾ ಕೊಡುಗೆಗಳು",
     "area": "ವಿಸ್ತೀರ್ಣ",
     "buffer": "ಬಫರ್",
-    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 ನಿಂದ {{date}} ರಂದು ರಚಿಸಲಾಗಿದೆ",
-    "speciesAccumulation": "ಜಾತಿಗಳ ಸಂಚಯನ",
-    "speciesAccumulationTooltip": "ಈ ಗ್ರಾಫ್ ವರ್ಷಗಳಲ್ಲಿ ದಾಖಲಾದ ಜಾತಿಗಳ ಸಂಚಿತ ಸಂಖ್ಯೆಯನ್ನು ತೋರಿಸುತ್ತದೆ.",
-    "yearAxis": "ವರ್ಷ",
-    "cumulativeSpeciesAxis": "ಜಾತಿಗಳ ಸಂಚಿತ ಸಂಖ್ಯೆ",
-    "percentageOfCompleteLists": "ಸಂಪೂರ್ಣ ಪಟ್ಟಿಗಳ ಶೇಕಡಾವಾರು (ಒಟ್ಟು={{total}})"
+    "generatedFrom": "myna.stateofindiasbirds.in v.2.3 ನಿಂದ {{date}} ರಂದು ರಚಿಸಲಾಗಿದೆ"
   },
   "highlights": {
     "total": "ಒಟ್ಟು",

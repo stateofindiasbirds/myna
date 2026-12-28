@@ -11,7 +11,6 @@ const path = require("path");
 const { getCipherInfo } = require("crypto");
 const { constrainedMemory } = require("process");
 const moment = require('moment');
-const { getDataEndDate } = require("../helper/dataEndDate");
 const { geojsonToWkt } = require("../helper/geojsonToWkt");
 
 
@@ -575,7 +574,7 @@ const UserController = {
     const polygonText = geojsonToWkt(geojson);
   
     const start = req.query.start || '01-01-1900';
-    const end = req.query.end || getDataEndDate();
+    const end = req.query.end || process.env.END_DATE || '31-03-2026';
   
     const parseDate = (dateStr) => {
       const m = moment(dateStr, ['MM-DD-YYYY', 'DD-MM-YYYY'], true);

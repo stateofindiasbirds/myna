@@ -47,12 +47,7 @@
     "dataContributions": "DATA CONTRIBUTIONS",
     "area": "Area",
     "buffer": "Buffer",
-    "generatedFrom": "Generated from myna.stateofindiasbirds.in v.2.3 on {{date}}",
-    "speciesAccumulation": "SPECIES ACCUMULATION",
-    "speciesAccumulationTooltip": "This graph shows the cumulative number of species reported over the years.",
-    "yearAxis": "YEAR",
-    "cumulativeSpeciesAxis": "CUMULATIVE NUMBER OF SPECIES",
-    "percentageOfCompleteLists": "PERCENTAGE OF COMPLETE LISTS (Total={{total}})"
+    "generatedFrom": "Generated from myna.stateofindiasbirds.in v.2.3 on {{date}}"
   },
   "highlights": {
     "total": "Total",
