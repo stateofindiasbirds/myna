@@ -29,6 +29,9 @@ app.use((req, res, next) => {
 });
 
 app.use(cookieParser());
+
+
+
 app.use("/api/users", userRoutes);
 app.use("/api/latLong", latLong);
 app.use("/kml", kml);

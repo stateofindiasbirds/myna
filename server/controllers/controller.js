@@ -8,6 +8,7 @@ const fs = require("fs");
 const db = require("../config/db");
 const { sequelize } = require('../models/birdsData');
 const moment = require('moment');
+const { getDataEndDate } = require("../helper/dataEndDate");
 
 async function getMonthlyData(birds, scientificName, frequency, getMonth) {
   const frequencyCount = birds.reduce((acc, bird) => {
@@ -84,6 +85,36 @@ const UserController = {
         res.json({ states: stateNames });
       }
     } catch (error) {
+      res.status(500).send("Server Error");
+    }
+  },
+
+  async localityCoords(req, res) {
+    try {
+      const { state, county, locality } = req.query;
+      if (!state || !county || !locality) {
+        return res
+          .status(400)
+          .json({ message: "state, county, and locality are required" });
+      }
+      const row = await Kinnaur.findOne({
+        attributes: ["locality", "localityId", "latitude", "longitude"],
+        where: {
+          state,
+          county,
+          locality,
+          localityType: "H",
+        },
+        raw: true,
+      });
+      if (!row || row.latitude == null || row.longitude == null) {
+        return res
+          .status(404)
+          .json({ message: "Locality coordinates not found" });
+      }
+      res.json(row);
+    } catch (error) {
+      console.error("Error fetching locality coordinates:", error);
       res.status(500).send("Server Error");
     }
   },
@@ -854,7 +885,7 @@ async count3(req, res) {
 async graph(req, res) {
   const { state, county, locality } = req.query;
   const defaultStart = req.query.start || '01-01-1900';  
-  const defaultEnd = req.query.end || '31-05-2024'; 
+  const defaultEnd = req.query.end || getDataEndDate(); 
 
   // Accept and normalize both MM-DD-YYYY and DD-MM-YYYY formats
   const parseDate = (dateStr) => {

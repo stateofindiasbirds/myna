@@ -55,8 +55,13 @@ import "./style.css";
 import InstructionModal from "./InstructionModal";
 import { Link } from "react-router-dom";
 import { CloseOutlined } from "@mui/icons-material";
-import { district, statesList } from "./staticLists/staticLists";
-import { createTrack } from "./helpers/helperFunctions";
+import { useGeographyConfig } from "../../context/GeographyConfigContext";
+import {
+  createTrack,
+  buildDefaultReportName,
+  normalizeUploadedGeojson,
+  REPORT_NAME_MAX_LENGTH,
+} from "./helpers/helperFunctions";
 import dayjs from 'dayjs';
 import { getAreaOfPolygon } from 'geolib';
 import { open, openDbf, openShp, read } from 'shapefile';
@@ -68,7 +73,7 @@ import { useDrawing } from "./contexts/Mapcontext";
 const drawerWidth = 360;
 const windowWidth = window.innerWidth;
 function Main(props) {
-
+  const { statesList, district, defaultStartDate, dataEndDate } = useGeographyConfig();
   const {
     GET_COUNT_BY_SCIENTIFIC_NAME,
     GET_DATA_FOR_IUCN_REDLIST_TABLE,
@@ -100,12 +105,16 @@ function Main(props) {
   const removeFile = () => {
     setUploadedgeojson(null);
     setUploadedFileName(null);
+    setUploadedSourceFileName(null);
+    setReportNameTouched(false);
     hiddenGeojsonInput.current.value = "";
     hiddenShapefileInput.current.value = "";
     handleKmlFileInput.current.value = "";
   };
   const [reportName, setReportName] = useState("");
+  const [reportNameTouched, setReportNameTouched] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState(null);
+  const [uploadedSourceFileName, setUploadedSourceFileName] = useState(null);
   const [mediumForReport, setMediumForReport] = useState(null);
   const [geoJson, setGeoJson] = useState(null);
   const [Finaldata, setFinaldata] = useState([]);
@@ -121,13 +130,14 @@ function Main(props) {
   const [districtList, setDistrictList] = useState([]);
   const [localitiesList, setLocalitiesList] = useState([]);
   const [editedData, setEditedData] = useState(null);
-  const [value, setValue] = useState("1900-01-01");
-  const [value2, setValue2] = useState(dayjs('2026-03-31'));
+  const [value, setValue] = useState(defaultStartDate);
+  const [value2, setValue2] = useState(dayjs(dataEndDate));
   const [showdate, setShowdate] = useState(true);
   const [area, setArea] = useState(null)
   const [boundary, setBoundary] = useState(null);
   const [stateBoundary, setStateBoundary] = useState(null);
   // const [districtBoundary, setDistrictBoundary] = useState(null);
+  const [localityPin, setLocalityPin] = useState(null);
   const [isStateData, setIsStateData] = useState(false);
   const [statesJsonData,setStatesJsonData] = useState({});
   const [districtJsonData,setDistrictJsonData] = useState({});
@@ -150,10 +160,12 @@ function Main(props) {
 
   const handleSelectState = (e) => {
     setBoundary(null)
+    setLocalityPin(null)
     setSelectedState(e.target.value);
     setSelectedCounty("");
 
     setSelectedLocality("");
+    setReportNameTouched(false);
     const filteredState = district.find(
       (item) => item.state === e.target.value
     );
@@ -165,18 +177,37 @@ function Main(props) {
 
   const handleSelectCounty = (e) => {
     setBoundary(null)
+    setLocalityPin(null)
+    setSelectedLocality("");
     setMediumForReport("districtR")
     const district = districtList.find(
       (item) => item.district === e.target.value
     );
-    const localities = district.localities;
-    setLocalitiesList(localities);
+    setLocalitiesList(district.localities);
     setSelectedCounty(e.target.value);
+    setReportNameTouched(false);
   };
 
   const handleLocalitySelect = (e) => {
+    const locality = e.target.value;
     setMediumForReport("localityR")
-    setSelectedLocality(e.target.value);
+    setSelectedLocality(locality);
+    setReportNameTouched(false);
+    setLocalityPin(null);
+
+    if (!locality || !selectedState || !selectedCounty) {
+      return;
+    }
+
+    const match = localitiesList.find((item) => item.name === locality);
+    if (match?.lat == null || match?.lon == null) {
+      return;
+    }
+    setLocalityPin({
+      lat: Number(match.lat),
+      lng: Number(match.lon),
+      name: locality,
+    });
   };
   const sortAlphabetically = (array, origin) => {
     try {
@@ -189,6 +220,9 @@ function Main(props) {
       return array;
     }
   };
+
+  // The JSON can list one name twice in a district; show it once
+  const localityNames = [...new Set(localitiesList.map((item) => item.name))];
 
   const hiddenGeojsonInput = React.useRef();
   const hiddenShapefileInput = React.useRef();
@@ -235,16 +269,29 @@ function Main(props) {
         return;
       }
     }
-    if (!reportName || reportName.length > 35) {
-      if (reportName.length > 35) {
-        toast.error(
-          "Report Name Should be less than 35 characters including spaces"
-        );
-        return;
-      }
+    const resolvedReportName =
+      reportName?.trim() ||
+      buildDefaultReportName({
+        uploadedSourceFileName,
+        selectedState,
+        selectedCounty,
+        selectedLocality,
+        newPolygon,
+        startDate: value,
+        endDate: value2,
+      });
+
+    if (!resolvedReportName) {
       toast.error("Report Name is required to Generate the Report");
       return;
     }
+    if (resolvedReportName.length > REPORT_NAME_MAX_LENGTH) {
+      toast.error(
+        `Report Name Should be less than ${REPORT_NAME_MAX_LENGTH} characters including spaces`
+      );
+      return;
+    }
+    setReportName(resolvedReportName);
     let formData = new FormData();
     formData.append("file", geoJson);
     formData.append("start", value);
@@ -438,18 +485,21 @@ function Main(props) {
         reader.onload = function (buffer) {
           shp(buffer.target.result).then(function (data) {
             if (data) {
-              setUploadedgeojson(data);
+              const normalized = normalizeUploadedGeojson(data);
+              setUploadedgeojson(normalized);
+              setIsZoomRequired(true);
+              setUploadedFileName(compactFileName);
+              setUploadedSourceFileName(file?.name || null);
+              setReportNameTouched(false);
+              setMobileOpen(false);
+              const blob = new Blob([JSON.stringify(normalized)], {
+                type: "application/json",
+              });
+              setGeoJson(blob);
             } else {
               toast.error("No data in file");
               return;
             }
-            setIsZoomRequired(true);
-            setUploadedFileName(compactFileName);
-            setMobileOpen(false);
-            const blob = new Blob([JSON.stringify(data)], {
-              type: "application/json",
-            });
-            setGeoJson(blob);
           });
         };
       } else {
@@ -472,25 +522,30 @@ function Main(props) {
       const kml = new DOMParser().parseFromString(text, "text/xml");
       const geojson = togeojson.kml(kml);
       if (geojson) {
-        setUploadedgeojson(geojson);
+        const normalized = normalizeUploadedGeojson(geojson);
+        setUploadedgeojson(normalized);
+        setIsZoomRequired(true);
+        setUploadedFileName(compactFileName);
+        setUploadedSourceFileName(file?.name || null);
+        setReportNameTouched(false);
+        setMobileOpen(false);
+        const blob = new Blob([JSON.stringify(normalized)], {
+          type: "application/json",
+        });
+        setGeoJson(blob);
       } else {
         toast.error("No data in file");
         return;
       }
-      setIsZoomRequired(true);
-      setUploadedFileName(compactFileName);
-      setMobileOpen(false);
-      const blob = new Blob([JSON.stringify(geojson)], {
-        type: "application/json",
-      });
-      setGeoJson(blob);
     } else {
       toast("Please Select KML format only");
     }
   };
   const handleGeographyClick = (emitter) => {
     setUploadedFileName(null);
+    setUploadedSourceFileName(null);
         setBoundary(null);
+        setLocalityPin(null);
     // setDistrictJsonData(null);
     // setDistrictJsonData(null);
     //  setSelectedState("");
@@ -500,6 +555,7 @@ function Main(props) {
       setSelectedState("");
       setSelectedCounty("");
       setSelectedLocality("");
+      setReportNameTouched(false);
     }
     if (emitter === "Geography Button") {
       setShowUploadFileComponent(false);
@@ -522,21 +578,73 @@ function Main(props) {
     if (file?.name.slice(-4) === "json") {
       reader.readAsText(e.target.files[0], "UTF-8");
       reader.onload = (e) => {
-        const result = JSON.parse(e.target.result);
-        if (result) {
-          setUploadedgeojson(result);
-        } else {
-          toast.error("No Data in file");
-          return;
+        try {
+          const result = JSON.parse(e.target.result);
+          if (result) {
+            const normalized = normalizeUploadedGeojson(result);
+            setUploadedgeojson(normalized);
+            setGeoJson(
+              new Blob([JSON.stringify(normalized)], {
+                type: "application/json",
+              })
+            );
+          } else {
+            toast.error("No Data in file");
+            return;
+          }
+          setIsZoomRequired(true);
+          setUploadedFileName(compactFileName);
+          setUploadedSourceFileName(file?.name || null);
+          setReportNameTouched(false);
+          setMobileOpen(false);
+        } catch (err) {
+          console.error("Error parsing GeoJSON file:", err);
+          setUploadedgeojson(null);
+          setGeoJson(null);
+          setUploadedFileName(null);
+          setUploadedSourceFileName(null);
+          if (hiddenGeojsonInput.current) {
+            hiddenGeojsonInput.current.value = "";
+          }
+          toast.error(err?.message || "Invalid or unsupported GeoJSON file.");
         }
-        setIsZoomRequired(true);
-        setUploadedFileName(compactFileName);
-        setMobileOpen(false);
       };
     } else {
       toast("Please Select Geojson file only");
     }
   };
+  const handleSetNewPolygon = (polygon) => {
+    setNewPolygon(polygon);
+    setReportNameTouched(false);
+    if (polygon) {
+      setUploadedSourceFileName(null);
+    }
+  };
+
+  // Auto-fill report name from file / geography / polygon + date range
+  useEffect(() => {
+    if (reportNameTouched) return;
+    const nextName = buildDefaultReportName({
+      uploadedSourceFileName,
+      selectedState,
+      selectedCounty,
+      selectedLocality,
+      newPolygon,
+      startDate: value,
+      endDate: value2,
+    });
+    setReportName(nextName);
+  }, [
+    uploadedSourceFileName,
+    selectedState,
+    selectedCounty,
+    selectedLocality,
+    newPolygon,
+    value,
+    value2,
+    reportNameTouched,
+  ]);
+
   useEffect(() => {
     const isUserNew = localStorage.getItem("isUserNew");
     if (isUserNew && windowWidth > 500) {
@@ -591,72 +699,69 @@ function Main(props) {
 
 
   useEffect(() => {
-    // console.log('statesJsonData updated:', statesJsonData);
-
     try {
       if (selectedState && statesJsonData && Object.keys(statesJsonData).length > 0) {
-        setIsStateData(true); 
-        
-        // console.log('Processed statesJsonData:', statesJsonData);
-        
-        const toJson = {
-          "type": "FeatureCollection",
-          "features": [
+        // Never let a late state response overwrite an already-selected district
+        // boundary — that left the report map with Bihar's outline while zoomed
+        // into Madhepura (blue district line gone from the viewport).
+        if (selectedCounty) {
+          return;
+        }
+        setIsStateData(true);
+        setBoundary({
+          type: "FeatureCollection",
+          features: [
             {
-              "type": statesJsonData.type,
-              "properties": statesJsonData.properties,
-              "geometry": statesJsonData.geometry,
-            }
-          ]
-        };
-
-        setBoundary(toJson);
+              type: "Feature",
+              properties: statesJsonData.properties,
+              geometry: statesJsonData.geometry,
+            },
+          ],
+        });
       }
     } catch (error) {
       console.error('Error processing state boundary:', error);
     }
-  }, [statesJsonData]);
+  }, [statesJsonData, selectedState, selectedCounty]);
 
 
   useEffect(() => {
-    // console.log('district updated:', districtJsonData);
     try {
       if (selectedCounty && districtJsonData && Object.keys(districtJsonData).length > 0) {
-        setIsStateData(false); 
+        setIsStateData(false);
         let totalArea = 0;
-      
-       if(districtJsonData.properties.AREA != '' || districtJsonData.properties.AREA != null){
-        // console.log(districtJsonData.properties.AREA);
-        setArea(districtJsonData.properties.AREA);
-       }else if(districtJsonData){
-        const geometry = districtJsonData.geometry;
-        if (geometry.type === "Polygon") {
-          totalArea = getAreaOfPolygon(geometry.coordinates[0]) / 1000000;
-        } else if (geometry.type === "MultiPolygon") {
-          geometry.coordinates.forEach((polygon) => {
-            totalArea += getAreaOfPolygon(polygon[0]) / 1000000; 
-          });
-        }
-        setArea(totalArea);
-       }
-        
 
-        const toJson = {
-          "type": "FeatureCollection",
-          "features": [
+        if (districtJsonData.properties.AREA != '' || districtJsonData.properties.AREA != null) {
+          setArea(districtJsonData.properties.AREA);
+        } else if (districtJsonData) {
+          const geometry = districtJsonData.geometry;
+          if (geometry.type === "Polygon") {
+            totalArea = getAreaOfPolygon(geometry.coordinates[0]) / 1000000;
+          } else if (geometry.type === "MultiPolygon") {
+            geometry.coordinates.forEach((polygon) => {
+              totalArea += getAreaOfPolygon(polygon[0]) / 1000000;
+            });
+          }
+          setArea(totalArea);
+        }
+
+        // Always keep district geometry for report/heatmap maps.
+        // Selection map still hides the outline when a locality is chosen.
+        setBoundary({
+          type: "FeatureCollection",
+          features: [
             {
-              "type": districtJsonData.type,
-              "properties": districtJsonData.properties,
-              "geometry": districtJsonData.geometry,
-            }
-          ]
-        };
-        setBoundary(toJson);
-      } 
+              type: "Feature",
+              properties: districtJsonData.properties,
+              geometry: districtJsonData.geometry,
+            },
+          ],
+        });
+      }
     } catch (error) {
-      console.error('Error processing state boundary:', error);
+      console.error('Error processing district boundary:', error);
     }
-  }, [districtJsonData]);
+  }, [districtJsonData, selectedCounty]);
 
 
   
@@ -766,7 +871,7 @@ function Main(props) {
                     value={selectedLocality}
                   >
                     {localitiesList?.length > 0
-                      ? sortAlphabetically(localitiesList).map((item, i) => {
+                      ? sortAlphabetically(localityNames).map((item, i) => {
                         return (
                           <MenuItem key={i} value={item}>
                             {item}
@@ -791,6 +896,7 @@ function Main(props) {
                   onClick={() => {
                     if (selectedState) {
                       setBoundary(null);
+                      setLocalityPin(null);
                       setSelectedState("");
                       setSelectedCounty("");
                       setSelectedLocality("");
@@ -897,25 +1003,6 @@ function Main(props) {
                 )}
               </FormControl>
             )}
-            {/* <FormControl>
-              <TextField
-                id="standard-basic"
-                label="Name of Report *"
-                variant="outlined"
-                value={reportName ? reportName : ""}
-                // onChange={(e) => setReportName(e.target.value)}
-                onChange={(e) => {
-                  const inputValue = e.target.value;
-                  if (inputValue.length <= 36) {
-                    setReportName(inputValue);
-                  }
-                }}
-                error={reportName.length > 35} // Show error if length exceeds 35
-                helperText={
-                  reportName.length > 35 ? "Report name cannot exceed 35 characters." : null
-                } // Only show error message
-              />
-            </FormControl> */}
             <ToastContainer />
             <Typography variant="h6" component="h2">
              <span className="gandhi-family-bold"> Date</span>
@@ -932,20 +1019,22 @@ function Main(props) {
             <FormControl>
               <TextField
                 id="standard-basic"
-                label="Name of Report *"
+                label="Name of Report"
                 variant="outlined"
                 value={reportName ? reportName : ""}
-                // onChange={(e) => setReportName(e.target.value)}
                 onChange={(e) => {
                   const inputValue = e.target.value;
-                  if (inputValue.length <= 36) {
+                  if (inputValue.length <= REPORT_NAME_MAX_LENGTH) {
+                    setReportNameTouched(true);
                     setReportName(inputValue);
                   }
                 }}
-                error={reportName.length > 35} // Show error if length exceeds 35
+                error={reportName.length > REPORT_NAME_MAX_LENGTH}
                 helperText={
-                  reportName.length > 35 ? "Report name cannot exceed 35 characters." : null
-                } // Only show error message
+                  reportName.length > REPORT_NAME_MAX_LENGTH
+                    ? `Report name cannot exceed ${REPORT_NAME_MAX_LENGTH} characters.`
+                    : null
+                }
               />
             </FormControl>
             {/* <div
@@ -1108,6 +1197,7 @@ function Main(props) {
           setSelectedCounty={setSelectedCounty}
           selectedLocality={selectedLocality}
           setSelectedLocality={setSelectedLocality}
+          localityPin={localityPin}
           data={Finaldata}
           setShowGeographySign={setShowGeographySign}
           dataForMap={uploadedgeojson}
@@ -1115,7 +1205,7 @@ function Main(props) {
           setShowreport={setShowreport}
           setReportName={setReportName}
           setUploadedgeojson={setUploadedgeojson}
-          setNewPolygon={setNewPolygon}
+          setNewPolygon={handleSetNewPolygon}
           setUploadedFileName={setUploadedFileName}
           newPolygon={newPolygon}
           editedData={editedData}
@@ -1218,8 +1308,9 @@ function Main(props) {
               selectedState={selectedState}
               selectedCounty={selectedCounty}
               selectedLocality={selectedLocality}
+              localityPin={localityPin}
               newPolygon={newPolygon}
-              setNewPolygon={setNewPolygon}
+              setNewPolygon={handleSetNewPolygon}
               setGeoJson={setGeoJson}
               setShowGeographySign={setShowGeographySign}
               setData={setUploadedgeojson}

@@ -87,31 +87,85 @@ export const handleDownloadPdf = async (
   setPdfDownloadStatus("Creating Layout..");
   const pdf = new jsPDF({ format: "a4" });
   // capturing multiple images
+  // Google Maps draws tiles/overlays with CSS transforms that html2canvas
+  // often skips — convert transform matrix to left/top so polygons appear.
+  const prepareGoogleMapForCapture = (root) => {
+    if (!root) return () => {};
+    const transformed = root.querySelectorAll(".gm-style div");
+    const restorers = [];
+    transformed.forEach((node) => {
+      const style = window.getComputedStyle(node);
+      const transform = style.transform;
+      if (!transform || transform === "none") return;
+      const match = transform.match(/matrix\(([^)]+)\)/);
+      if (!match) return;
+      const parts = match[1].split(",").map((v) => parseFloat(v.trim()));
+      if (parts.length < 6 || (parts[4] === 0 && parts[5] === 0)) return;
+      const prevTransform = node.style.transform;
+      const prevLeft = node.style.left;
+      const prevTop = node.style.top;
+      node.style.transform = "none";
+      node.style.left = `${parts[4]}px`;
+      node.style.top = `${parts[5]}px`;
+      restorers.push(() => {
+        node.style.transform = prevTransform;
+        node.style.left = prevLeft;
+        node.style.top = prevTop;
+      });
+    });
+    return () => restorers.forEach((restore) => restore());
+  };
+
   const captureCanvasOld = async (ref) => {
     if (!ref?.current) {
       console.warn("Skipping capture: Element not found.");
       return null;
     }
-    return await html2canvas(ref.current, {
-      windowWidth: 1600,
-      useCORS: true,
-    });
+    const restore = prepareGoogleMapForCapture(ref.current);
+    try {
+      return await html2canvas(ref.current, {
+        windowWidth: 1600,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        ignoreElements: (node) => node?.tagName === "IFRAME",
+      });
+    } catch (err) {
+      console.warn("Map/heatmap capture failed:", err);
+      return null;
+    } finally {
+      restore();
+    }
   };
   const captureCanvas = async (elementRef) => {
-    if (!elementRef.current) return null;
-    return await html2canvas(elementRef.current, {
-      useCORS: true,
-      allowTaint: true,
-      logging: true,
-      windowWidth: elementRef.current.scrollWidth,
-      windowHeight: elementRef.current.scrollHeight,
-      scale: 2,
-    });
+    if (!elementRef?.current) return null;
+    const restore = prepareGoogleMapForCapture(elementRef.current);
+    try {
+      return await html2canvas(elementRef.current, {
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        windowWidth: elementRef.current.scrollWidth,
+        windowHeight: elementRef.current.scrollHeight,
+        scale: 2,
+        ignoreElements: (node) => node?.tagName === "IFRAME",
+      });
+    } catch (err) {
+      console.warn("Canvas capture failed:", err);
+      return null;
+    } finally {
+      restore();
+    }
   };
+  const canvasToDataUrl = (canvas) =>
+    canvas && typeof canvas.toDataURL === "function"
+      ? canvas.toDataURL("image/png")
+      : null;
+
   setPdfDownloadStatus("Gathering Data...");
-const canvas2 = await captureCanvas(otherScreen);
-const canvas5 = await captureCanvas(chartRef);
-const canvas7 = await captureCanvasOld(heatmapRef);
+  const canvas2 = await captureCanvas(otherScreen);
+  const canvas5 = await captureCanvas(chartRef);
+  const canvas7 = await captureCanvasOld(heatmapRef);
 
 // console.log("heatmapRef",heatmapRef)
 
@@ -172,21 +226,42 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
 
 
   setPdfDownloadStatus("Creating Tables...");
-  const canvas3 = await html2canvas(mostCommonSpeciesDiv.current, {
-    windowWidth: 2000,
-    useCORS: true,
-  });
+  let canvas3 = null;
+  let canvas4 = null;
+  let canvas6 = null;
+  try {
+    if (mostCommonSpeciesDiv?.current) {
+      canvas3 = await html2canvas(mostCommonSpeciesDiv.current, {
+        windowWidth: 2000,
+        useCORS: true,
+      });
+    }
+  } catch (err) {
+    console.warn("mostCommonSpecies capture failed:", err);
+  }
   setPdfDownloadStatus("Writing Images...");
-  const canvas4 = await html2canvas(seasonalChartDiv.current, {
-    windowWidth: 2000,
-    useCORS: true,
-  });
+  try {
+    if (seasonalChartDiv?.current) {
+      canvas4 = await html2canvas(seasonalChartDiv.current, {
+        windowWidth: 2000,
+        useCORS: true,
+      });
+    }
+  } catch (err) {
+    console.warn("seasonalChart capture failed:", err);
+  }
   setPdfDownloadStatus("Almost Done...");
   setPdfDownloadStatus("Please wait...");
-  const canvas6 = await html2canvas(footer.current, {
-    windowWidth: 1300,
-    useCORS: true,
-  });
+  try {
+    if (footer?.current) {
+      canvas6 = await html2canvas(footer.current, {
+        windowWidth: 1300,
+        useCORS: true,
+      });
+    }
+  } catch (err) {
+    console.warn("footer capture failed:", err);
+  }
   // Generating data for various tables
   const iucnData = generateIUCNData(getDataForIucnRedListTable);
 
@@ -231,11 +306,14 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     CR_Count,
   );
   //working on next page which has IUCN RED... table
-  const footerImg = canvas6.toDataURL("image/png");
-  const footerImgProperty = pdf.getImageProperties(footerImg);
+  const footerImg = canvasToDataUrl(canvas6);
+  const footerImgProperty = footerImg
+    ? pdf.getImageProperties(footerImg)
+    : null;
 
-  const footerImgHeight =
-    (footerImgProperty.height * pdfWidth) / footerImgProperty.width;
+  const footerImgHeight = footerImgProperty
+    ? (footerImgProperty.height * pdfWidth) / footerImgProperty.width
+    : 0;
   (soibData.length > 0 ||
     endemicData.length > 0 ||
     waterBirdCongregationsData > 0 || iucnData.length > 0) &&
@@ -566,53 +644,68 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
   (!shouldDrawTable(waterBirdCongregationsData) && !addPageIfLessSpaceLeft(pdf.previousAutoTable.finalY)) && pdf.addPage();
   shouldDrawTable(waterBirdCongregationsData) && pdf.addPage();
 
-  const mostCommonSpeciesImg = canvas3.toDataURL("image/png");
-  const mostCommonSpeciesImgProperty =
-    pdf.getImageProperties(mostCommonSpeciesImg);
-  const mostCommonSpeciesHeight =
-    (mostCommonSpeciesImgProperty.height * pdfWidth) /
-    mostCommonSpeciesImgProperty.width;
-  pdf.addImage(
-    mostCommonSpeciesImg,
-    "PNG",
-    0,
-    40,
-    pdfWidth,
-    mostCommonSpeciesHeight,
-    "one",
-    "fast"
-  );
+  const mostCommonSpeciesImg = canvasToDataUrl(canvas3);
+  if (mostCommonSpeciesImg) {
+    const mostCommonSpeciesImgProperty =
+      pdf.getImageProperties(mostCommonSpeciesImg);
+    const mostCommonSpeciesHeight =
+      (mostCommonSpeciesImgProperty.height * pdfWidth) /
+      mostCommonSpeciesImgProperty.width;
+    pdf.addImage(
+      mostCommonSpeciesImg,
+      "PNG",
+      0,
+      40,
+      pdfWidth,
+      mostCommonSpeciesHeight,
+      "one",
+      "fast"
+    );
+  }
 
   // pdf.addPage()
 
-  const sesonalChartImg = canvas4.toDataURL("image/png");
-  const seasonalChartImgProperties = pdf.getImageProperties(sesonalChartImg);
-  const seasonalChartHeight =
-    (seasonalChartImgProperties.height * pdfWidth) /
-    seasonalChartImgProperties.width;
-      pdf.addPage();
-  pdf.addImage(
-    sesonalChartImg,
-    "PNG",
-    0,
-    40,
-    pdfWidth,
-    seasonalChartHeight,
-    "two",
-    "fast"
-  );
-  { canvas2 && getSeasonalChartData?.length && pdf.addPage(); }
-    const secondImg = canvas2.toDataURL("image/png");
+  const sesonalChartImg = canvasToDataUrl(canvas4);
+  if (sesonalChartImg) {
+    const seasonalChartImgProperties = pdf.getImageProperties(sesonalChartImg);
+    const seasonalChartHeight =
+      (seasonalChartImgProperties.height * pdfWidth) /
+      seasonalChartImgProperties.width;
+    pdf.addPage();
+    pdf.addImage(
+      sesonalChartImg,
+      "PNG",
+      0,
+      40,
+      pdfWidth,
+      seasonalChartHeight,
+      "two",
+      "fast"
+    );
+  }
+  const secondImg = canvasToDataUrl(canvas2);
+  if (secondImg) {
+    if (getSeasonalChartData?.length) pdf.addPage();
     const hotspotImageProperties = pdf.getImageProperties(secondImg);
-    // const pdfWidth = 180;
-    const hotspotImageHeight =
-      (hotspotImageProperties.height * 120) / hotspotImageProperties.width;
+    // Edge-to-edge map capture on the left; compact hotspot stats stay beside it
+    let mapImgWidth = 154;
+    const mapImgX = 5;
+    const mapImgY = 48;
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    let hotspotImageHeight =
+      (hotspotImageProperties.height * mapImgWidth) / hotspotImageProperties.width;
+    const maxMapHeight = pageHeight - mapImgY - 18;
+    if (hotspotImageHeight > maxMapHeight) {
+      const scale = maxMapHeight / hotspotImageHeight;
+      hotspotImageHeight = maxMapHeight;
+      mapImgWidth = mapImgWidth * scale;
+    }
      pdf.addImage(
       secondImg,
       "PNG",
-      15,
-      60,
-     100,
+      mapImgX,
+      mapImgY,
+      mapImgWidth,
       hotspotImageHeight,
       "three",
       "fast"
@@ -627,21 +720,27 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       body: hotspotList,
       headStyles: {
         fillColor: [154, 114, 105],
-        cellpadding: 4,
+        cellPadding: 2,
         textColor: [255, 255, 255],
         font: "GandhiFont",
         fontStyle: "bold",
+        fontSize: 8,
       },
       head: [["Top Hotspots", "No of Species"]],
       styles: {
-        cellPadding: 3, // Set padding for all cells
+        cellPadding: 2,
         font: "GandhiSans-Regular",
         fontStyle: "normal",
+        fontSize: 7,
       },
+      columnStyles: {
+        0: { cellWidth: 32 },
+        1: { cellWidth: 16, halign: "center" },
+      },
+      tableWidth: 46,
       rowPageBreak: "avoid",
-      startY: 60,
-      // startY: 60,
-      margin: { left: 116 },
+      startY: 48,
+      margin: { left: 161, right: 4 },
       didParseCell: function (data) {
         const { row } = data;
         if (row.section !== "head") {
@@ -652,47 +751,12 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
         }
       },
     });
-  
-
 
     pdf.addPage();
-    // console.log("canvas5",canvas5)
-    // const seventhImg = canvas7.toDataURL("image/png");
-    // const fifthImage = canvas5?.toDataURL("image/png");
-    // // console.log("fifthImage",fifthImage);
+  }
 
-    // if(seventhImg && seventhImg.startsWith("data:image/png")){ 
-    //   // console.log("seventhImg",seventhImg)
-    //   const heatmapImageProperties = pdf.getImageProperties(seventhImg);
-    //   const pageWidthHmap = pdf.internal.pageSize.getWidth();
-    //   const imgWidthHmap = 280; // Fixed width (you can modify this)
-    //   const xPosHmap = (pageWidthHmap - imgWidthHmap) / 2; // Center horizontally
-    //   const mapYPosition = 60; // Starting position of the heatmap image
-    //   // const nextStartPosition = 40 + hotspotImageHeight + 20; 
-
-    //   const heatmapImageHeight =
-    //     (heatmapImageProperties.height * imgWidthHmap) / heatmapImageProperties.width;
-    //     const heatmapEndY = mapYPosition + heatmapImageHeight;
-    //     const marginBelowSeventhImg = 10; // Adjust this value as needed
-    //     const yPos = heatmapEndY + marginBelowSeventhImg;
-        
-    //     pdf.addImage(
-    //       seventhImg,
-    //       "PNG",
-    //       xPosHmap,
-    //       mapYPosition,
-    //       imgWidthHmap,
-    //       heatmapImageHeight,
-    //       "seven",
-    //       "fast"
-    //     );
-    //   }
-    //   pdf.addPage();
-
-      
-      if(canvas5){
-        const secondImg2 = canvas5.toDataURL("image/png");
-          // console.log(secondImg2,"secondImg2")
+      if (canvas5) {
+        const secondImg2 = canvasToDataUrl(canvas5);
           if (secondImg2 && secondImg2.startsWith("data:image/png")) {
             const hotspotImageProp = pdf.getImageProperties(secondImg2);
             const pageWidth = pdf.internal.pageSize.getWidth();
@@ -724,9 +788,8 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
       }
       pdf.addPage();
 
-      
-       const seventhImg = canvas7.toDataURL("image/png");
-    const fifthImage = canvas5?.toDataURL("image/png");
+    const seventhImg = canvasToDataUrl(canvas7);
+    const fifthImage = canvasToDataUrl(canvas5);
     // console.log("fifthImage",fifthImage);
     // console.log("heatmapRef.current.style.width",heatmapRef.current.style.width)
     if(seventhImg && seventhImg.startsWith("data:image/png")){ 
@@ -926,8 +989,27 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     // Set the font as the default font
     pdf.setFont("GandhiFont", "bold");
     pdf.setTextColor("#ffffff");
-    const pdfReportName = reportName.toUpperCase();
-    pdf.text("BIRDS OF " + pdfReportName, 105, 18, "center");
+    const pdfReportName = (reportName || "").toUpperCase();
+    const title = "BIRDS OF " + pdfReportName;
+    // Leave clear space for SoIB + MYNA logos on the left
+    const titleMaxWidth = 152;
+    const titleCenterX = 118;
+    let titleFontSize = 18;
+    pdf.setFontSize(titleFontSize);
+    while (titleFontSize > 9 && pdf.getTextWidth(title) > titleMaxWidth) {
+      titleFontSize -= 0.5;
+      pdf.setFontSize(titleFontSize);
+    }
+    let titleLines = pdf.splitTextToSize(title, titleMaxWidth);
+    if (titleLines.length > 2) {
+      let truncated = title;
+      while (truncated.length > 20 && titleLines.length > 2) {
+        truncated = truncated.slice(0, -5).trimEnd() + "...";
+        titleLines = pdf.splitTextToSize(truncated, titleMaxWidth);
+      }
+    }
+    const titleY = titleLines.length > 1 ? 11 : 18;
+    pdf.text(titleLines, titleCenterX, titleY, { align: "center" });
     pdf.setFontSize(12);
     if (selectedState !== "") {
       pdf.text("State: " + selectedState, 70, 27, "center");
@@ -938,16 +1020,18 @@ const lockPdf = async (jsPDFDoc, pdfName) => {
     pdf.setFontSize(12);
 
     pdf.setFont('GandhiSans-Regular', 'normal')
-    pdf.addImage(
-      footerImg,
-      "PNG",
-      0,
-      284,
-      pdfWidth,
-      footerImgHeight,
-      "footer",
-      "fast"
-    );
+    if (footerImg && footerImgHeight) {
+      pdf.addImage(
+        footerImg,
+        "PNG",
+        0,
+        284,
+        pdfWidth,
+        footerImgHeight,
+        "footer",
+        "fast"
+      );
+    }
     pdf.setFontSize(12);
     pdf.setTextColor(255, 255, 255);
     pdf.setFillColor(218, 184, 48);

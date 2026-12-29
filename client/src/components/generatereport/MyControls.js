@@ -5,6 +5,7 @@ import { GeomanControls } from 'react-leaflet-geoman-v2';
 import { getAreaOfPolygon } from 'geolib';
 import { toast } from 'react-toastify';
 import * as turf from "@turf/turf";
+import L from 'leaflet';
 // import indiaBoundary from "./files/india-composite.json"; 
 
 const DBLCLICK_THRESHOLD = 300; 
@@ -13,6 +14,19 @@ function MyControls({ _onCreate, _onDeleted, data, newPolygon, setArea, uploaded
     const map = useMap();
     const activeDrawingLayerRef = useRef(null); 
     const lastClickTimeRef = useRef(0);
+
+    const getDrawnPolygonAreaKm = () => {
+        let total = 0;
+        map.eachLayer((layer) => {
+            if (!(layer instanceof L.Polygon) || layer instanceof L.Rectangle) return;
+            if (!layer.pm) return;
+            const latlngs = layer.getLatLngs();
+            const ring = Array.isArray(latlngs[0]) ? latlngs[0] : latlngs;
+            if (!ring?.length) return;
+            total += getAreaOfPolygon(ring.map((p) => ({ lng: p.lng, lat: p.lat }))) / 1000000;
+        });
+        return total;
+    };
 
     // const createShapeEvent = (e) => {
     //     const layerType = e.layer.options.pmType; 
@@ -135,7 +149,8 @@ function MyControls({ _onCreate, _onDeleted, data, newPolygon, setArea, uploaded
                 return;
             }
 
-            const areaKm = getAreaOfPolygon(validationCoords.map(c => ({ lng: c[0], lat: c[1] }))) / 1000000;
+            // Layer is already on the map in onCreate — sum every drawn polygon once
+            const areaKm = getDrawnPolygonAreaKm();
             setArea(areaKm);
 
             if (areaKm > 50000) {
@@ -217,17 +232,15 @@ function MyControls({ _onCreate, _onDeleted, data, newPolygon, setArea, uploaded
         drawPolygon: !uploadedgeojson,
         drawPolyline: !uploadedgeojson, 
         removalMode: true,
-        drawControls: !data || !newPolygon,
+        // Keep draw tools available so multiple polygons can be added
+        drawControls: !uploadedgeojson && !data,
         drawMarker: false, 
         drawCircle: false, 
         drawCircleMarker: false, 
         drawText: false,
-        drawText: false,
         cutPolygon: false, 
         rotateMode: false, 
         dragMode: false,
-        rotateMode: false,
-        cutPolygon: false,
         removalMode: true,
         drawRectangle: false
     }}

@@ -1,11 +1,11 @@
 const Sequelize = require("sequelize");
 require("dotenv").config();
 const db = new Sequelize({
-  database: process.env.DATABASE,
-  username: process.env.username,
-  password: process.env.PASSWORD,
-  host: process.env.HOST,
-  port: 5432, // default PostgreSQL port
+  database: process.env.DB_NAME,
+  username: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  host: process.env.DB_HOST,
+  port: (process.env.DB_PORT) || 5432, 
   dialect: "postgres",
   dialectOptions: {
     ssl: {

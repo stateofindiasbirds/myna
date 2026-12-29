@@ -78,6 +78,7 @@
   router.get("/location_listing",
     // cacheMiddleware(cacheKeyGenerator), 
     UserController.locationName);
+  router.get("/locality_coords", UserController.localityCoords);
   // router.get("/count_by_scientificName", UserController.count);
   router.get(
     "/percentage_iucn_redList_species",

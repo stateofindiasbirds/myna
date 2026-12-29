@@ -1,7 +1,9 @@
 /* global google */
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Map, Polygon, GoogleApiWrapper, InfoWindow, Polyline} from 'google-maps-react';
 import { useSelector } from 'react-redux';
+import BaseLayerToggle from './generatereport/BaseLayerToggle';
+import MapScaleBar from './generatereport/MapScaleBar';
 
 const HeatMap = (data) => {
   const [gridBounds, setGridBounds] = useState({ latMin: 0, latMax: 0, lngMin: 0, lngMax: 0 });
@@ -11,12 +13,23 @@ const HeatMap = (data) => {
   const [uniqueIdentifiersCount, setUniqueIdentifiersCount] = useState({});
   const [polyCount, setPolyCount] = useState(null);
   const [newBufferdata, setNewBufferdata] = useState(null);
+  const isBaseLayerControlled = data.mapBaseLayer != null;
+  const [internalMapBaseLayer, setInternalMapBaseLayer] = useState('roadmap'); // roadmap | hybrid
+  const mapBaseLayer = isBaseLayerControlled ? data.mapBaseLayer : internalMapBaseLayer;
+  const setMapBaseLayer = (next) => {
+    if (data.onMapBaseLayerChange) data.onMapBaseLayerChange(next);
+    if (!isBaseLayerControlled) setInternalMapBaseLayer(next);
+  };
+  const heatMapInstanceRef = useRef(null);
+  const [heatMapInstance, setHeatMapInstance] = useState(null);
 
-  // Consistency constant for the grid resolution
+
+  // Consistency constant for the grid resolution (~5 km)
   const STEP_SIZE = 0.045;
 
-  const calculateRoundedValue = (value) => {
-    const result = Math.round(value / STEP_SIZE) * STEP_SIZE;
+  // Snap to cell SW corner so data keys align with drawn squares
+  const snapToGrid = (value) => {
+    const result = Math.floor(value / STEP_SIZE + 1e-9) * STEP_SIZE;
     return parseFloat(result.toFixed(3));
   };
 
@@ -26,13 +39,15 @@ const HeatMap = (data) => {
     if (!completeListOfSpeciesGi) return;
 
     completeListOfSpeciesGi.forEach(entry => {
-      if (typeof entry.latitude === 'number' && typeof entry.longitude === 'number') {
-        const lat = calculateRoundedValue(entry.latitude);
-        const long = calculateRoundedValue(entry.longitude);
-        const latLongKey = `${lat}X${long}`;
-        if (!locationMap[latLongKey]) { locationMap[latLongKey] = new Set(); }
-        locationMap[latLongKey].add(entry.groupIdentifier);
-      }
+      const latNum = Number(entry.latitude);
+      const lngNum = Number(entry.longitude);
+      if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return;
+
+      const lat = snapToGrid(latNum);
+      const long = snapToGrid(lngNum);
+      const latLongKey = `${lat}X${long}`;
+      if (!locationMap[latLongKey]) { locationMap[latLongKey] = new Set(); }
+      locationMap[latLongKey].add(entry.groupIdentifier);
     });
 
     const result = {};
@@ -53,17 +68,45 @@ const HeatMap = (data) => {
     }
   }, [uniqueIdentifiersCount]);
 
+  // Paths may be one ring [{lat,lng},...] or MultiPolygon parts [[{lat,lng},...], ...]
+  const getPolygonParts = (paths) => {
+    if (!paths || !Array.isArray(paths) || paths.length === 0) return [];
+    if (Array.isArray(paths[0]) && paths[0][0] && typeof paths[0][0].lat === 'number') {
+      return paths.filter((ring) => Array.isArray(ring) && ring.length > 0);
+    }
+    if (paths[0] && typeof paths[0].lat === 'number') {
+      return [paths];
+    }
+    return [];
+  };
+
+  const geometryCoordsToPaths = (geometry) => {
+    if (!geometry?.coordinates) return null;
+    if (geometry.type === 'MultiPolygon') {
+      const parts = (geometry.coordinates || [])
+        .map((polygon) => polygon?.[0]?.map((c) => ({ lng: c[0], lat: c[1] })))
+        .filter((path) => path?.length);
+      if (!parts.length) return null;
+      return parts.length === 1 ? parts[0] : parts;
+    }
+    // Polygon (and buffered Polygon): outer ring only
+    const ring = geometry.coordinates[0];
+    if (!ring?.length) return null;
+    return ring.map((c) => ({ lng: c[0], lat: c[1] }));
+  };
+
   // 2. BUFFER DATA PARSING
   useEffect(() => {
     if (!data.bufferData) return;
-    let coords;
+    let geometry = null;
     if (data.bufferData.type === 'FeatureCollection') {
-      coords = data.bufferData?.features?.[0]?.geometry?.coordinates?.[0];
+      geometry = data.bufferData?.features?.[0]?.geometry;
     } else if (data.bufferData.type === 'Feature') {
-      coords = data.bufferData?.geometry?.coordinates?.[0];
+      geometry = data.bufferData?.geometry;
     }
-    if (coords) {
-      setNewBufferdata(coords.map(c => ({ lng: c[0], lat: c[1] })));
+    const paths = geometryCoordsToPaths(geometry);
+    if (paths) {
+      setNewBufferdata(paths);
     }
   }, [data.bufferData]);
 
@@ -88,40 +131,34 @@ const HeatMap = (data) => {
     }
   }, [data.paths, newBufferdata]);
 
+  // Bands match Report.js legend; opacity scales with effort so 0% stays blank
   const getColorAndOpacity = (hotspot) => {
-    let color, fillOpacity;
-    if (hotspot >= 70) {
-      color = '#562377'; // Deep Purple-Blue
-      fillOpacity = 0.9;
-    } else if (hotspot >= 30) {
-      color = '#3949ab'; // Medium Blue
-      fillOpacity = 0.9;
-    } else if (hotspot >= 10) {
-      color = '#5c6bc0'; // Soft Blue 
-      fillOpacity = 0.9;
-    } else if (hotspot >= 1) {
-      color = '#7986cb'; // Light Blue
-      fillOpacity = 0.9;
-    } else {
-      color = 'transparent'; 
-      fillOpacity = 0;
-    }
-    return { color, fillOpacity };
+    if (hotspot >= 70) return { color: '#562377', fillOpacity: 0.9 };
+    if (hotspot >= 30) return { color: '#3949ab', fillOpacity: 0.75 };
+    if (hotspot >= 10) return { color: '#5c6bc0', fillOpacity: 0.6 };
+    if (hotspot >= 3) return { color: '#7986cb', fillOpacity: 0.45 };
+    if (hotspot >= 1) return { color: '#c5cae9', fillOpacity: 0.3 };
+    // 0% — transparent fill, grid stroke still drawn so empty cells are visible
+    return { color: '#FFFFFF', fillOpacity: 0 };
   };
 
-  // 5. CLIPPING HELPERS
-  const isPointInPolygon = (point, polygon) => {
-    if (!polygon || polygon.length === 0) return false;
+  // 5. CLIPPING HELPERS — support MultiPolygon (OR across parts)
+  const isPointInRing = (point, ring) => {
+    if (!ring || ring.length === 0) return false;
     const x = point.lng, y = point.lat;
     let isInside = false;
-    const poly = Array.isArray(polygon[0]) && !polygon[0].lat ? polygon[0] : polygon;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const xi = poly[i].lng, yi = poly[i].lat;
-      const xj = poly[j].lng, yj = poly[j].lat;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i].lng, yi = ring[i].lat;
+      const xj = ring[j].lng, yj = ring[j].lat;
       const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
       if (intersect) isInside = !isInside;
     }
     return isInside;
+  };
+
+  const isPointInPolygon = (point, polygon) => {
+    const parts = getPolygonParts(polygon);
+    return parts.some((ring) => isPointInRing(point, ring));
   };
 
   const lineIntersection = (A, B, C, D) => {
@@ -135,12 +172,11 @@ const HeatMap = (data) => {
     return null;
   };
 
-  const clipPolygon = (square, boundary) => {
+  const clipAgainstRing = (square, polyBoundary) => {
     const clipped = [];
-    const polyBoundary = Array.isArray(boundary[0]) && !boundary[0].lat ? boundary[0] : boundary;
     for (let i = 0; i < square.length; i++) {
       const p1 = square[i], p2 = square[(i + 1) % square.length];
-      const in1 = isPointInPolygon(p1, polyBoundary), in2 = isPointInPolygon(p2, polyBoundary);
+      const in1 = isPointInRing(p1, polyBoundary), in2 = isPointInRing(p2, polyBoundary);
       if (in1) clipped.push(p1);
       if (in1 !== in2) {
         for (let j = 0; j < polyBoundary.length; j++) {
@@ -152,6 +188,19 @@ const HeatMap = (data) => {
     return clipped;
   };
 
+  const clipPolygon = (square, boundary) => {
+    const parts = getPolygonParts(boundary);
+    if (!parts.length) return [];
+    const relevant = parts.filter((ring) => square.some((p) => isPointInRing(p, ring)));
+    const targets = relevant.length ? relevant : parts;
+    let best = [];
+    targets.forEach((ring) => {
+      const clipped = clipAgainstRing(square, ring);
+      if (clipped.length > best.length) best = clipped;
+    });
+    return best;
+  };
+
   // 6. GRID GENERATION - Fixed Keys and Hover Data
   const generateGrid = useMemo(() => {
     const polygons = [];
@@ -160,21 +209,23 @@ const HeatMap = (data) => {
 
     const boundary = (newBufferdata && newBufferdata.length > 0) ? newBufferdata : data.paths;
     
-    // Ensure loop starts exactly on rounded steps
-    const startLat = calculateRoundedValue(latMin) - STEP_SIZE;
-    const startLng = calculateRoundedValue(lngMin) - STEP_SIZE;
+    // Start at the SW corner of the cell that contains the boundary min
+    const startLat = snapToGrid(latMin);
+    const startLng = snapToGrid(lngMin);
 
     let count = 0;
     for (let lat = startLat; lat <= latMax + STEP_SIZE; lat += STEP_SIZE) {
       for (let lng = startLng; lng <= lngMax + STEP_SIZE; lng += STEP_SIZE) {
-        const rLat = calculateRoundedValue(lat);
-        const rLng = calculateRoundedValue(lng);
+        const rLat = snapToGrid(lat);
+        const rLng = snapToGrid(lng);
+        const nextLat = parseFloat((rLat + STEP_SIZE).toFixed(3));
+        const nextLng = parseFloat((rLng + STEP_SIZE).toFixed(3));
         
         const square = [
           { lat: rLat, lng: rLng }, 
-          { lat: calculateRoundedValue(rLat + STEP_SIZE), lng: rLng },
-          { lat: calculateRoundedValue(rLat + STEP_SIZE), lng: calculateRoundedValue(rLng + STEP_SIZE) }, 
-          { lat: rLat, lng: calculateRoundedValue(rLng + STEP_SIZE) },
+          { lat: nextLat, lng: rLng },
+          { lat: nextLat, lng: nextLng }, 
+          { lat: rLat, lng: nextLng },
           { lat: rLat, lng: rLng }
         ];
 
@@ -186,7 +237,7 @@ const HeatMap = (data) => {
 
         const latLngKey = `${rLat}X${rLng}`;
         const hotspot = uniqueIdentifiersCount[latLngKey] || 0;
-        const normalized = Math.ceil((hotspot * 100) / maxValue);
+        const normalized = hotspot > 0 ? Math.ceil((hotspot * 100) / maxValue) : 0;
         const { color, fillOpacity } = getColorAndOpacity(normalized);
 
         polygons.push(
@@ -194,7 +245,7 @@ const HeatMap = (data) => {
             key={`cell-${rLat}-${rLng}-${count}`}
             paths={finalPaths}
             strokeColor="#000000"
-            strokeWeight={0.2}
+            strokeWeight={0.35}
             fillColor={color}
             fillOpacity={fillOpacity}
             onMouseover={() => setHoveredCoords({ 
@@ -213,53 +264,98 @@ const HeatMap = (data) => {
     return polygons;
   }, [gridBounds, maxValue, uniqueIdentifiersCount, newBufferdata, data.paths]);
 
+  useEffect(() => {
+    const map = heatMapInstanceRef.current;
+    if (!map || !data.google?.maps?.MapTypeId) return;
+    map.setMapTypeId(
+      mapBaseLayer === 'hybrid'
+        ? data.google.maps.MapTypeId.HYBRID
+        : data.google.maps.MapTypeId.ROADMAP
+    );
+  }, [mapBaseLayer, data.google]);
+
   return (
-    <div className="map-container flex justify-between items-start h-[70vh] w-[91vw] md:w-[70vw]">
+    <div className="map-container relative flex justify-between items-start h-[70vh] w-[91vw] md:w-[70vw]">
+      {!data.hideBaseLayerToggle && (
+        <BaseLayerToggle
+          value={mapBaseLayer}
+          onChange={setMapBaseLayer}
+          style={{ position: 'absolute', top: 8, right: 8, zIndex: 1100 }}
+        />
+      )}
+      <MapScaleBar map={heatMapInstance} />
       {gridBounds.latMin !== 0 && (
         <Map
           google={data.google}
+          mapType={mapBaseLayer}
           initialCenter={{ lat: (gridBounds.latMin + gridBounds.latMax) / 2, lng: (gridBounds.lngMin + gridBounds.lngMax) / 2 }}
           onReady={(mapProps, map) => {
+            heatMapInstanceRef.current = map;
+            setHeatMapInstance(map);
+            if (typeof data.onMapInstance === 'function') data.onMapInstance(map);
+            if (data.google?.maps?.MapTypeId) {
+              map.setMapTypeId(
+                mapBaseLayer === 'hybrid'
+                  ? data.google.maps.MapTypeId.HYBRID
+                  : data.google.maps.MapTypeId.ROADMAP
+              );
+            }
             if (data.onMapReady && !data.mapZoomOut) data.onMapReady(mapProps, map);
           }}
           zoom={7}
           style={{ height: "70vh", width: window.innerWidth > 758 ? '70vw' : '91vw' }}
           mapTypeControl={false}
           streetViewControl={false}
+          fullscreenControl={false}
+          scaleControl={false}
+          clickableIcons={false}
+          styles={[
+            { featureType: "poi", stylers: [{ visibility: "off" }] },
+            { featureType: "transit", stylers: [{ visibility: "off" }] },
+            {
+              featureType: "road",
+              elementType: "labels.icon",
+              stylers: [{ visibility: "off" }],
+            },
+          ]}
         >
           {generateGrid}
           
           {data.mapBoundary && (
-  data.isLine ? (
-    <Polyline
-      key="heatmap-boundary-line"
-      path={data.mapBoundary} // Singular 'path' for Polyline
-      strokeColor="#0000FF"
-      strokeWeight={2.5}
-      strokeOpacity={1.0}
-      zIndex={150}
-    />
-  ) : (
-    <Polygon
-      key="heatmap-boundary-poly"
-      paths={data.mapBoundary} // Plural 'paths' for Polygon
-      strokeColor="#0000FF"
-      strokeWeight={2}
-      fillOpacity={0}
-      zIndex={150}
-    />
-  )
-)}
-
-          {newBufferdata && (
-            <Polygon
-              paths={newBufferdata}
-              strokeColor="#4F9BC0"
-              strokeWeight={1.5}
-              fillOpacity={0}
-              zIndex={151}
-            />
+            data.isLine ? (
+              <Polyline
+                key="heatmap-boundary-line"
+                path={data.mapBoundary}
+                strokeColor="#0000FF"
+                strokeWeight={2.5}
+                strokeOpacity={1.0}
+                zIndex={150}
+              />
+            ) : (
+              getPolygonParts(data.mapBoundary).map((part, index) => (
+                <Polygon
+                  key={`heatmap-boundary-poly-${index}`}
+                  paths={part}
+                  strokeColor="#0000FF"
+                  strokeWeight={2}
+                  fillOpacity={0}
+                  zIndex={150}
+                />
+              ))
+            )
           )}
+
+          {newBufferdata &&
+            getPolygonParts(newBufferdata).map((part, index) => (
+              <Polygon
+                key={`heatmap-buffer-${index}`}
+                paths={part}
+                strokeColor="#4F9BC0"
+                strokeWeight={1.5}
+                fillOpacity={0}
+                zIndex={151}
+              />
+            ))}
           
           <InfoWindow 
             visible={!!hoveredCoords?.latLngString} 
@@ -276,6 +372,6 @@ const HeatMap = (data) => {
 };
 
 export default GoogleApiWrapper({
-  apiKey: 'AIzaSyDhVAmY9KJ7SggfZqNrDrD_S3i6t7Nz1ig',
+  apiKey: process.env.REACT_APP_API_KEY,
 })(HeatMap);
 

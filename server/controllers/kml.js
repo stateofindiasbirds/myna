@@ -9,6 +9,7 @@ const tj = require("@mapbox/togeojson");
 const { toKml } = require("tokml");
 const path = require("path");
 const { getCipherInfo } = require("crypto");
+const { geojsonToWkt } = require("../helper/geojsonToWkt");
 
 const UserController = {
   async count(req, res) {
@@ -24,10 +25,7 @@ const UserController = {
         // Parse the GeoJSON data
         const kml = new DOMParser().parseFromString(data);
         const geojson = tj.kml(kml);
-        const polygonCoords = geojson.features[0].geometry.coordinates[0];
-        const polygonText = `POLYGON((${polygonCoords
-          .map((point) => point.join(" "))
-          .join(", ")}))`;
+        const polygonText = geojsonToWkt(geojson);
         const categories = [
           "Vulnerable",
           "Critically Endangered",
@@ -372,10 +370,7 @@ const UserController = {
         // Parse the GeoJSON data
         const kml = new DOMParser().parseFromString(data);
         const geojson = tj.kml(kml);
-        const polygonCoords = geojson.features[0].geometry.coordinates[0];
-        const polygonText = `POLYGON((${polygonCoords
-          .map((point) => point.join(" "))
-          .join(", ")}))`;
+        const polygonText = geojsonToWkt(geojson);
         Kinnaur.findAll({
           attributes: [
             "iucnCategory",
@@ -471,10 +466,7 @@ const UserController = {
         // Parse the GeoJSON data
         const kml = new DOMParser().parseFromString(data);
         const geojson = tj.kml(kml);
-        const polygonCoords = geojson.features[0].geometry.coordinates[0];
-        const polygonText = `POLYGON((${polygonCoords
-          .map((point) => point.join(" "))
-          .join(", ")}))`;
+        const polygonText = geojsonToWkt(geojson);
         Kinnaur.findAll({
           attributes: [
             "endemicRegion",
@@ -595,10 +587,7 @@ const UserController = {
         // Parse the GeoJSON data
         const kml = new DOMParser().parseFromString(data);
         const geojson = tj.kml(kml);
-        const polygonCoords = geojson.features[0].geometry.coordinates[0];
-        const polygonText = `POLYGON((${polygonCoords
-          .map((point) => point.join(" "))
-          .join(", ")}))`;
+        const polygonText = geojsonToWkt(geojson);
         try {
           const totalCount = await Kinnaur.count("eBirdScientificName");
 
@@ -665,10 +654,7 @@ const UserController = {
         // Parse the GeoJSON data
         const kml = new DOMParser().parseFromString(data);
         const geojson = tj.kml(kml);
-        const polygonCoords = geojson.features[0].geometry.coordinates[0];
-        const polygonText = `POLYGON((${polygonCoords
-          .map((point) => point.join(" "))
-          .join(", ")}))`;
+        const polygonText = geojsonToWkt(geojson);
         Kinnaur.count("eBirdScientificName")
           .then((count) => {
             totalCount = count;
@@ -815,10 +801,7 @@ const UserController = {
         // Parse the GeoJSON data
         const kml = new DOMParser().parseFromString(data);
         const geojson = tj.kml(kml);
-        const polygonCoords = geojson.features[0].geometry.coordinates[0];
-        const polygonText = `POLYGON((${polygonCoords
-          .map((point) => point.join(" "))
-          .join(", ")}))`;
+        const polygonText = geojsonToWkt(geojson);
         try {
           const occurrences = await Kinnaur.findAll({
             attributes: [

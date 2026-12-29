@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useMemo } from "react";
 import { GeoJSON, useMap } from "react-leaflet";
 import { toast } from "react-toastify";
 import {
@@ -10,67 +10,91 @@ import { getAreaOfPolygon } from "geolib";
 function Ziptogeojson(props) {
   let featureCollection = null;
   const map = useMap();
-let currentData = props.data;
 
-  if (currentData && currentData.type === "Feature") {
-    // If it's a single Feature (File 1), wrap it so the code below doesn't break
-    currentData = {
-      type: "FeatureCollection",
-      features: [currentData]
-    };
-  }
+  const currentData = useMemo(() => {
+    if (!props.data) return null;
+    if (props.data.type === "Feature") {
+      return {
+        type: "FeatureCollection",
+        features: [props.data],
+      };
+    }
+    return props.data;
+  }, [props.data]);
 
-
-  try {
-    if (!currentData) {
-      return null;
+  useEffect(() => {
+    if (!props.isZoomRequired || !currentData?.features?.length) {
+      return;
     }
 
-    if (props.isZoomRequired && currentData.features && currentData.features.length > 0) {
+    try {
       map.invalidateSize();
       const geometry = currentData.features[0].geometry;
-      const geoType = geometry.type;
+      const geoType = geometry?.type;
 
       let arrayOfCords;
-      if (geoType === 'Polygon') {
-        // For Polygon, use coordinates[0]
+      let totalAreaKm2 = 0;
+      if (geoType === "Polygon") {
         arrayOfCords = geometry.coordinates[0];
-      } else if (geoType === 'MultiPolygon') {
-        // For MultiPolygon, use coordinates[0][0]
-        arrayOfCords = geometry.coordinates[0][0];
-      } else if (geoType === 'LineString') {
-        // === ADDED: Handle LineString coordinates ===
+        const geolibCords = arrayOfCords.map((c) => ({ latitude: c[1], longitude: c[0] }));
+        totalAreaKm2 = getAreaOfPolygon(geolibCords) / 1000000;
+      } else if (geoType === "MultiPolygon") {
+        arrayOfCords = [];
+        (geometry.coordinates || []).forEach((polygon) => {
+          const ring = polygon?.[0];
+          if (!ring?.length) return;
+          arrayOfCords.push(...ring);
+          const geolibCords = ring.map((c) => ({ latitude: c[1], longitude: c[0] }));
+          totalAreaKm2 += getAreaOfPolygon(geolibCords) / 1000000;
+        });
+      } else if (geoType === "LineString") {
         arrayOfCords = geometry.coordinates;
-      } else if (geoType === 'Point') {
-        // For a Point, we can't calculate area or bounds easily, so just center on it
-        const centroid = [geometry.coordinates[1], geometry.coordinates[0]]; // [lat, lng]
-        map.flyTo(centroid, 10); // A default zoom level for a point
+      } else if (geoType === "Point") {
+        const centroid = [geometry.coordinates[1], geometry.coordinates[0]];
+        map.flyTo(centroid, 10);
         props.setArea(0);
         props.setIsZoomRequired(false);
-        return null;
+        return;
       } else {
         console.error("Unsupported GeoJSON type for zoom/area calculation:", geoType);
         props.setIsZoomRequired(false);
-        return null;
-      } 
-      
-      // Calculate Centroid and Zoom (assuming helperFunctions handle [lng, lat] format)
+        return;
+      }
+
       const centroid = calculateCentroid(arrayOfCords);
       const zoom = calculateZoom(arrayOfCords);
-      
-      // Transform GeoJSON [lng, lat] to geolib {latitude: lat, longitude: lng} for area calculation
-      // LineString area will correctly be 0.
-      const geolibCords = arrayOfCords.map(c => ({ latitude: c[1], longitude: c[0] }));
-      const area = getAreaOfPolygon(geolibCords) / 1000000;
-      
+
+      const area =
+        totalAreaKm2 ||
+        (arrayOfCords?.length
+          ? getAreaOfPolygon(
+              arrayOfCords.map((c) => ({ latitude: c[1], longitude: c[0] }))
+            ) / 1000000
+          : 0);
+
       console.log(">>>> Area:", area);
 
       props.setArea(area);
       if (area > 50000) {
-        toast.error("Selected Area should be less than 50,000 Square Kilometers")
+        toast.error("Selected Area should be less than 50,000 Square Kilometers", {
+          toastId: "selected-area-limit",
+        });
       }
       map.flyTo(centroid, zoom);
       props.setIsZoomRequired(false);
+    } catch (error) {
+      console.error("Error computing GeoJSON bounds/area:", error);
+      toast.error("Format Not Supported or Rendering Error.", {
+        toastId: "geojson-render-error",
+      });
+      props.setIsZoomRequired(false);
+      props.setData(null);
+    }
+  }, [props.isZoomRequired, currentData, map]);
+
+  try {
+    if (!currentData) {
+      return null;
     }
 
     // Existing logic for handling editedData
@@ -121,8 +145,11 @@ let currentData = props.data;
       />
     );
   } catch (error) {
-    props.toast.error("format Not Supported or Rendering Error.");
-    return props.setData(null);
+    toast.error("Format Not Supported or Rendering Error.", {
+      toastId: "geojson-render-error",
+    });
+    props.setData(null);
+    return null;
   }
 }
 
